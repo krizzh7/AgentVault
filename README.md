@@ -27,8 +27,6 @@
 
 <div align="center">
 
-![Roadmap to v1.0.0 LTS](assets/roadmap.svg)
-
 | **78** | **7** | **42** | **9 / 9** |
 |:---:|:---:|:---:|:---:|
 | tests passing | landlock abi | seccomp denied syscalls | verified controls |
