@@ -1,0 +1,4 @@
+node_modules
+.agentvault/
+state.lock.json
+MANIFEST.json
