@@ -5,10 +5,10 @@ from datetime import datetime, timezone
 from agentvault.config import Config
 from agentvault.state.manager import StateManager
 from agentvault.memory.manager import MemoryManager
-from agentvault.security.security import SecurityManager
-from agentvault.audit.audit import AuditLog
+from agentvault.security.secrets import SecretScanner
+from agentvault.audit.chain import AuditLog
 from agentvault.security.sandbox import Sandbox
-from agentvault.replay.replay import ReplayEngine
+from agentvault.replay.engine import ReplayEngine
 
 def main():
     """Run the three-agent failure demonstration."""
