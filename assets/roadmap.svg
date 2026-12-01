@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="360" viewBox="0 0 720 360" role="img" aria-label="Roadmap to v1.0.0 LTS">
+  <defs>
+    <style>
+      .font { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; }
+      .mono { font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace; }
+    </style>
+    <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="6" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <rect x="0" y="0" width="720" height="360" rx="12" fill="#161b22" stroke="#30363d" stroke-width="1"/>
+  <text x="24" y="34" class="font mono" fill="#8b949e" font-size="11" font-weight="600" letter-spacing="1.5">THE ROAD TO V1.0.0 LTS</text>
+  <text x="24" y="60" class="font" fill="#f0f6fc" font-size="18" font-weight="700">AgentVault release roadmap</text>
+
+  <!-- phase labels -->
+  <text x="120" y="92" class="font mono" fill="#56b6a2" font-size="11" font-weight="700" text-anchor="middle" letter-spacing="1.2">PHASE 1</text>
+  <text x="120" y="108" class="font" fill="#8b949e" font-size="11" text-anchor="middle">PREPARE</text>
+  <text x="360" y="92" class="font mono" fill="#56b6a2" font-size="11" font-weight="700" text-anchor="middle" letter-spacing="1.2">PHASE 2</text>
+  <text x="360" y="108" class="font" fill="#8b949e" font-size="11" text-anchor="middle">VALIDATE</text>
+  <text x="600" y="92" class="font mono" fill="#56b6a2" font-size="11" font-weight="700" text-anchor="middle" letter-spacing="1.2">PHASE 3</text>
+  <text x="600" y="108" class="font" fill="#8b949e" font-size="11" text-anchor="middle">RELEASE / LTS</text>
+
+  <!-- dashed connector -->
+  <line x1="60" y1="150" x2="660" y2="150" stroke="#56b6a2" stroke-width="2" stroke-dasharray="6 6"/>
+
+  <!-- node 1 -->
+  <circle cx="120" cy="150" r="10" fill="#161b22" stroke="#56b6a2" stroke-width="2"/>
+  <text x="120" y="185" class="font" fill="#f0f6fc" font-size="13" font-weight="700" text-anchor="middle">v0.1.0</text>
+  <text x="120" y="202" class="font" fill="#8b949e" font-size="10" text-anchor="middle">Core integrity</text>
+  <text x="120" y="216" class="font" fill="#8b949e" font-size="10" text-anchor="middle">and state locking</text>
+
+  <!-- node 2 -->
+  <circle cx="240" cy="150" r="10" fill="#161b22" stroke="#56b6a2" stroke-width="2"/>
+  <text x="240" y="185" class="font" fill="#f0f6fc" font-size="13" font-weight="700" text-anchor="middle">v0.5.0</text>
+  <text x="240" y="202" class="font" fill="#8b949e" font-size="10" text-anchor="middle">Memory firewall</text>
+  <text x="240" y="216" class="font" fill="#8b949e" font-size="10" text-anchor="middle">and approvals</text>
+
+  <!-- node 3 -->
+  <circle cx="360" cy="150" r="10" fill="#161b22" stroke="#56b6a2" stroke-width="2"/>
+  <text x="360" y="185" class="font" fill="#f0f6fc" font-size="13" font-weight="700" text-anchor="middle">v0.8.0</text>
+  <text x="360" y="202" class="font" fill="#8b949e" font-size="10" text-anchor="middle">Real Linux sandbox</text>
+  <text x="360" y="216" class="font" fill="#8b949e" font-size="10" text-anchor="middle">enforcement</text>
+
+  <!-- node 4 -->
+  <circle cx="480" cy="150" r="10" fill="#161b22" stroke="#56b6a2" stroke-width="2"/>
+  <text x="480" y="185" class="font" fill="#f0f6fc" font-size="13" font-weight="700" text-anchor="middle">v0.9.0</text>
+  <text x="480" y="202" class="font" fill="#8b949e" font-size="10" text-anchor="middle">MCP integration</text>
+  <text x="480" y="216" class="font" fill="#8b949e" font-size="10" text-anchor="middle">and CLI polish</text>
+
+  <!-- final node glowing amber -->
+  <g filter="url(#glow)">
+    <circle cx="600" cy="150" r="16" fill="none" stroke="#e2a878" stroke-width="3" opacity="0.5"/>
+    <circle cx="600" cy="150" r="10" fill="#161b22" stroke="#e2a878" stroke-width="3"/>
+    <circle cx="600" cy="150" r="4" fill="#e2a878"/>
+  </g>
+  <text x="600" y="185" class="font" fill="#e2a878" font-size="13" font-weight="700" text-anchor="middle">v1.0.0 LTS</text>
+  <text x="600" y="202" class="font" fill="#8b949e" font-size="10" text-anchor="middle">Production-ready</text>
+  <text x="600" y="216" class="font" fill="#8b949e" font-size="10" text-anchor="middle">long-term support</text>
+
+  <text x="360" y="320" class="font mono" fill="#8b949e" font-size="11" text-anchor="middle">Milestones are indicative; scope may shift. See docs/roadmap.md for details.</text>
+</svg>

@@ -1,6 +1,18 @@
 # AgentVault
 
-**Deterministic state assertions and memory integrity for multi-agent systems.**
+**Equivalence-Preserving State Synchronization & Memory Integrity Protocol for Stochastic Multi-Agent Systems.**
+
+<div align="center">
+
+![Top 5 by security controls](assets/benchmark-chart.svg)
+
+![Roadmap to v1.0.0 LTS](assets/roadmap.svg)
+
+| **78** | **7** | **42** | **9 / 9** |
+|:---:|:---:|:---:|:---:|
+| tests passing | landlock abi | seccomp denied syscalls | verified controls |
+
+</div>
 
 AgentVault is a local-first integrity layer for AI agents and automation. It gives
 you a tamper-evident state file, a memory firewall with provenance and trust
