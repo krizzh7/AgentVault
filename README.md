@@ -4,8 +4,6 @@
 
 <div align="center">
 
-![Top 5 by security controls](assets/benchmark-chart.svg)
-
 ![Roadmap to v1.0.0 LTS](assets/roadmap.svg)
 
 | **78** | **7** | **42** | **9 / 9** |
