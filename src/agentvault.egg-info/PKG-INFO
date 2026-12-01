@@ -1,0 +1,318 @@
+Metadata-Version: 2.4
+Name: agentvault
+Version: 0.1.0
+Summary: AgentVault: deterministic state assertions and memory integrity for multi-agent systems.
+Author: AgentVault contributors
+License-Expression: Apache-2.0
+Project-URL: Documentation, https://github.com/agentvault-project/agentvault#readme
+Project-URL: Source, https://github.com/agentvault-project/agentvault
+Keywords: ai-agents,security,memory,provenance,audit,mcp
+Classifier: Development Status :: 4 - Beta
+Classifier: Environment :: Console
+Classifier: Intended Audience :: Developers
+Classifier: Operating System :: POSIX :: Linux
+Classifier: Programming Language :: Python :: 3
+Classifier: Programming Language :: Python :: 3.11
+Classifier: Programming Language :: Python :: 3.12
+Classifier: Programming Language :: Python :: 3.13
+Classifier: Programming Language :: Python :: 3.14
+Classifier: Topic :: Security
+Classifier: Topic :: Software Development :: Libraries
+Requires-Python: >=3.11
+Description-Content-Type: text/markdown
+License-File: LICENSE
+Provides-Extra: crypto
+Requires-Dist: cryptography>=42; extra == "crypto"
+Provides-Extra: mcp
+Requires-Dist: mcp<3,>=2.0; extra == "mcp"
+Provides-Extra: dev
+Requires-Dist: pytest>=8.0; extra == "dev"
+Requires-Dist: pytest-timeout>=2.3; extra == "dev"
+Dynamic: license-file
+
+# AgentVault
+
+**Deterministic state assertions and memory integrity for multi-agent systems.**
+
+AgentVault is a local-first integrity layer for AI agents and automation. It gives
+you a tamper-evident state file, a memory firewall with provenance and trust
+levels, two-phase transactions, a human approval gate bound to the exact
+operation, loop/budget detection, recorded replay, and an optional OS-level
+sandbox on Linux.
+
+No cloud account, model provider or API key is required. The core is Python 3.11+
+and standard library only; SQLite is used for local history.
+
+- [Why AgentVault](#why-agentvault)
+- [What is and is not guaranteed](#what-is-and-is-not-guaranteed)
+- [Install](#install)
+- [Quick start](#quick-start)
+- [Offline three-agent demo](#offline-three-agent-demo)
+- [OS-level sandbox](#os-level-sandbox)
+- [MCP server](#mcp-server)
+- [Commands](#commands)
+- [Exit codes](#exit-codes)
+- [Documentation](#documentation)
+- [Limitations](#limitations)
+- [License](#license)
+
+## Why AgentVault
+
+Multi-agent systems fail in ordinary, reproducible ways:
+
+- an agent repeats a poisoned claim until it is treated as fact;
+- an unverified instruction is consumed by a downstream agent;
+- a protected deployment file is changed and re-locked without review;
+- two agents loop or burn a budget without anyone noticing;
+- an audit log can be edited after the incident;
+- an agent runtime has unrestricted access to the host.
+
+AgentVault does not try to make a model truthful. It makes **state transitions,
+memory trust and execution boundaries explicit and checkable**. A claim is
+recorded with its evidence, its origin and its trust level. Sensitive operations
+require a human decision bound to exactly that operation and resource version.
+Every state change and sandbox launch is appended to a SHA-256 hash chain.
+
+## What is and is not guaranteed
+
+Guaranteed by the software, and covered by tests:
+
+- state documents are canonicalised and hash-sealed; edits are detected;
+- tracked file hashes are checked on `state verify --deep`;
+- the audit log is an append-only hash chain (optional Ed25519 signatures);
+- memory cannot be consumed before it reaches `VERIFIED` or `HUMAN_APPROVED`;
+- declared evidence is never silently promoted to verified evidence;
+- agents cannot approve their own sensitive operations;
+- approvals bind operation, parameters, resource and resource version;
+- repeated actions, handoff cycles, retries, time and token/cost budgets pause a
+  workflow;
+- replay uses recorded events only and never re-executes external tools;
+- the sandbox refuses to launch when a required kernel control is missing;
+- the sandbox rejects agent principals;
+- real Linux tests verify filesystem, identity, seccomp, Landlock, network and
+  cgroup behaviour.
+
+Not guaranteed:
+
+- that a natural-language claim is true;
+- that secret/PII detection finds every possible secret (it is conservative and
+  local, not a guarantee);
+- that a compromised **host root** can be defeated by the sandbox;
+- that an allow-listed network destination is trustworthy;
+- that the sandbox replaces a dedicated VM or container runtime for hostile
+  multi-tenant code.
+
+## Install
+
+Requirements: Python 3.11+ on Linux or another POSIX system. Linux is required
+for the full sandbox backend.
+
+```bash
+git clone https://github.com/agentvault-project/agentvault.git
+cd agentvault
+python3 -m venv .venv
+. .venv/bin/activate
+pip install -e '.[dev,crypto,mcp]'
+```
+
+Extras are optional:
+
+| Extra | Purpose |
+| --- | --- |
+| `crypto` | Ed25519 signatures for audit events |
+| `mcp` | Model Context Protocol server |
+| `dev` | pytest and test helpers |
+
+The core install (`pip install .`) needs no third-party packages.
+
+## Quick start
+
+```bash
+mkdir my-project && cd my-project
+agentvault init --name "My Project"
+
+# Lock the working tree into the sealed state document.
+agentvault state lock --reason "initial baseline" --path src/
+
+# Any later edit is visible.
+agentvault state verify --deep
+
+# Propose a memory with declared evidence.
+agentvault memory propose \
+  --actor agent:researcher \
+  --subject "Deploy window" \
+  --content "Production deploys happen on Tuesdays at 10:00 UTC." \
+  --evidence-declaration "operations handbook v3"
+
+# Validate and commit it. It starts as PENDING_VERIFICATION.
+agentvault memory validate <transaction-id> --actor agent:researcher
+agentvault memory commit <transaction-id> --actor agent:researcher
+
+# A human must decide before an agent may use it.
+agentvault memory promote <memory-id> --to HUMAN_APPROVED \
+  --actor human:alice --reason "reviewed handbook v3"
+agentvault memory consume <memory-id> --actor agent:planner
+
+# Inspect the project.
+agentvault status
+agentvault audit verify
+agentvault doctor
+```
+
+Use `--json` on any command for machine-readable output and stable error objects.
+The CLI binary is also installed as `agentvault`.
+
+## Offline three-agent demo
+
+The demo uses no model, network or cloud service. It runs the same scenario twice:
+once as a naive pipeline and once through AgentVault, then prints measured
+outcomes.
+
+```bash
+agentvault demo
+```
+
+The naive pipeline follows an injected instruction and "deploys". The protected
+pipeline quarantines a credential, blocks trusted use of an unverified memory,
+requires a human approval for a protected file change, pauses a looping workflow,
+and verifies state and audit integrity.
+
+The demo writes to a temporary directory by default. Use `--directory PATH` and
+`--keep` to inspect the generated project.
+
+## OS-level sandbox
+
+The sandbox is a **human/administrator** operation. Agents can run inside it, but
+cannot create, weaken or invoke it. The CLI rejects `--actor agent:*` with exit
+code 3.
+
+```bash
+# Detect kernel support and readiness.
+agentvault sandbox doctor
+
+# Create the dedicated unprivileged identity once (as root).
+agentvault sandbox identity ensure
+
+# Show the exact plan without creating namespaces.
+agentvault sandbox plan -- /usr/bin/python3 -c 'print("hello")'
+
+# Run offline in the strict profile.
+agentvault sandbox run -- /usr/bin/python3 -c 'import os; print(os.getuid())'
+
+# List recorded runs.
+agentvault sandbox runs
+```
+
+Profiles:
+
+| Profile | Network | Identity | Notes |
+| --- | --- | --- | --- |
+| `strict` | offline | dedicated `agentvault-agent` | default; full controls required |
+| `workspace` | offline | dedicated | strict offline profile with the project at `/workspace` |
+| `networked` | allowlist | dedicated | nftables egress allow-list |
+| `dev` | offline | current user | unprivileged development profile |
+
+Enforcement order (fail closed):
+
+1. trusted controller builds a sealed plan;
+2. bubblewrap creates mount, PID, IPC, UTS, cgroup and network namespaces;
+3. `setpriv` drops to the dedicated identity, clears groups, capabilities and
+   the bounding set, and sets `no_new_privs`;
+4. the jail applies rlimits, Landlock, seccomp and network checks;
+5. the jail writes a status file bound to the plan digest;
+6. the target is executed only after every check succeeds.
+
+Agents get an allow-list of paths, not the host root. The project is mounted
+read-only at `/workspace`; `.agentvault` (database, keys, audit log), state,
+configuration, policies and credentials are hidden. `/work` is the only writable
+scratch directory. Host D-Bus/Docker sockets are absent. Network is offline by
+default; the allowlist path resolves destinations in the trusted controller and
+installs an nftables output policy of `drop`.
+
+See [docs/sandbox.md](docs/sandbox.md) for policy syntax, threat model and
+limitations.
+
+## MCP server
+
+```bash
+agentvault mcp --readonly
+```
+
+The server always runs as an **agent** principal. It exposes `agentvault_*` tools
+for status, state verification, memory proposal/validation/commit/consumption,
+workflow recording, replay and read-only approval listing. It never exposes:
+
+- approval decisions;
+- sandbox launching;
+- shell, process or filesystem tools;
+- arbitrary SQL.
+
+`--readonly` disables every mutating operation: mutating calls fail with
+`usage_error` before writing anything. Tool results are records, not permission
+grants; a human decides approvals through the CLI.
+
+## Commands
+
+```text
+agentvault init | status | doctor | demo | mcp
+agentvault state show|verify|lock|unlock|sync|diff|history|rollback|export|import
+                add-agent|add-constraint
+agentvault memory propose|validate|commit|promote|revoke|rollback|show|history
+                 list|consume|impact|needs-revalidation
+agentvault tx list|show|reject|cancel
+agentvault approvals list|show|approve|reject|revoke
+agentvault audit verify|log|export|sign|head
+agentvault workflow start|list|status|record|events|pause|resume|record-tool
+agentvault replay run|timeline|compare|runs
+agentvault graph show|tree|impact
+agentvault sandbox doctor|plan|run|runs|identity show|identity ensure
+```
+
+## Exit codes
+
+| Code | Meaning |
+| --- | --- |
+| 0 | success |
+| 1 | validation failure |
+| 2 | usage or configuration error |
+| 3 | authorization required (an approval may be pending) |
+| 4 | integrity failure |
+| 5 | not found |
+| 6 | conflict |
+| 7 | approval invalid |
+| 8 | workflow paused |
+| 9 | sandbox unavailable or enforcement unverified |
+
+## Documentation
+
+- [Architecture](docs/architecture.md)
+- [CLI reference](docs/cli.md)
+- [Memory firewall](docs/memory.md)
+- [Sandbox and threat model](docs/sandbox.md)
+- [MCP integration](docs/mcp.md)
+- [Operations](docs/operations.md)
+- [Verification report](docs/verification.md)
+- [Specification](SPEC.md)
+- [Security policy](SECURITY.md)
+- [Contributing](CONTRIBUTING.md)
+
+## Limitations
+
+- Secret/PII detection is best-effort. It is local, conservative and never logs
+  matched values, but it cannot prove the absence of a secret.
+- Offline evidence is recorded as `unverified_offline`. Only hash-backed or
+  explicitly reviewed evidence can reach `VERIFIED`; a human decision produces
+  `HUMAN_APPROVED`, not cryptographic truth.
+- The sandbox's seccomp policy is a deny-list, not an exhaustive allow-list.
+- The egress allow-list is IPv4-only. IPv6 is not available in that mode.
+- There is no per-directory disk quota; `RLIMIT_FSIZE` and private tmpfs
+  directories are used instead.
+- systemd is detected but not used as a sandbox backend.
+- GPU access and host D-Bus are not provided.
+- A host root compromise is outside the threat model.
+- The sandbox is not a substitute for a VM when running actively malicious
+  multi-tenant code.
+
+## License
+
+Apache License 2.0. See [LICENSE](LICENSE).

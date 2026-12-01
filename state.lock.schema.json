@@ -1,0 +1,328 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://agentvault.dev/schemas/state.lock.schema.json",
+  "title": "Invariant state.lock.json",
+  "description": "Deterministic, hash-chained assertion of project state for multi-agent workflows. The integrity digest is computed over the canonical form of this document with the 'integrity' property removed.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "protocol",
+    "protocol_version",
+    "project",
+    "state_version",
+    "parent_state_hash",
+    "created_at",
+    "updated_at",
+    "locked",
+    "lock",
+    "files",
+    "verified_decisions",
+    "unverified_claims",
+    "evidence",
+    "constraints",
+    "agents",
+    "handoffs",
+    "pending_changes",
+    "approved_changes",
+    "budget",
+    "audit",
+    "integrity"
+  ],
+  "properties": {
+    "protocol": { "const": "agentvault.state.lock" },
+    "protocol_version": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+$" },
+    "project": { "$ref": "#/$defs/project" },
+    "state_version": { "type": "integer", "minimum": 1 },
+    "parent_state_hash": {
+      "type": ["string", "null"],
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "created_at": { "type": "string", "format": "date-time" },
+    "updated_at": { "type": "string", "format": "date-time" },
+    "locked": { "type": "boolean" },
+    "lock": {
+      "oneOf": [
+        { "type": "null" },
+        { "$ref": "#/$defs/lock" }
+      ]
+    },
+    "files": {
+      "type": "array",
+      "maxItems": 10000,
+      "items": { "$ref": "#/$defs/file" }
+    },
+    "verified_decisions": {
+      "type": "array",
+      "maxItems": 5000,
+      "items": { "$ref": "#/$defs/decision" }
+    },
+    "unverified_claims": {
+      "type": "array",
+      "maxItems": 5000,
+      "items": { "$ref": "#/$defs/claim" }
+    },
+    "evidence": {
+      "type": "array",
+      "maxItems": 5000,
+      "items": { "$ref": "#/$defs/evidence" }
+    },
+    "constraints": {
+      "type": "array",
+      "maxItems": 1000,
+      "items": { "$ref": "#/$defs/constraint" }
+    },
+    "agents": {
+      "type": "array",
+      "maxItems": 500,
+      "items": { "$ref": "#/$defs/agent" }
+    },
+    "handoffs": {
+      "type": "array",
+      "maxItems": 5000,
+      "items": { "$ref": "#/$defs/handoff" }
+    },
+    "pending_changes": {
+      "type": "array",
+      "maxItems": 1000,
+      "items": { "$ref": "#/$defs/pending_change" }
+    },
+    "approved_changes": {
+      "type": "array",
+      "maxItems": 5000,
+      "items": { "$ref": "#/$defs/approved_change" }
+    },
+    "budget": { "$ref": "#/$defs/budget" },
+    "audit": { "$ref": "#/$defs/audit_reference" },
+    "rollback": {
+      "oneOf": [
+        { "type": "null" },
+        { "$ref": "#/$defs/rollback" }
+      ]
+    },
+    "origin": { "$ref": "#/$defs/origin" },
+    "integrity": { "$ref": "#/$defs/integrity" }
+  },
+  "$defs": {
+    "identifier": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{1,15}_[a-zA-Z0-9]{6,64}$"
+    },
+    "digest": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "project": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name"],
+      "properties": {
+        "id": { "$ref": "#/$defs/identifier" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 }
+      }
+    },
+    "lock": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["locked_by", "locked_at", "reason"],
+      "properties": {
+        "locked_by": { "type": "string", "minLength": 3, "maxLength": 80 },
+        "locked_at": { "type": "string", "format": "date-time" },
+        "reason": { "type": "string", "minLength": 1, "maxLength": 500 }
+      }
+    },
+    "file": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "sha256", "size", "protected", "tracked_at"],
+      "properties": {
+        "path": { "type": "string", "minLength": 1, "maxLength": 1024 },
+        "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "size": { "type": "integer", "minimum": 0 },
+        "protected": { "type": "boolean" },
+        "tracked_at": { "type": "string", "format": "date-time" }
+      }
+    },
+    "decision": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "agent", "summary", "memory_ids", "created_at", "state_version"],
+      "properties": {
+        "id": { "$ref": "#/$defs/identifier" },
+        "agent": { "type": "string", "minLength": 3, "maxLength": 80 },
+        "summary": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "memory_ids": {
+          "type": "array",
+          "maxItems": 100,
+          "items": { "$ref": "#/$defs/identifier" }
+        },
+        "created_at": { "type": "string", "format": "date-time" },
+        "state_version": { "type": "integer", "minimum": 1 },
+        "approval_id": { "type": ["string", "null"], "maxLength": 80 }
+      }
+    },
+    "claim": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "agent", "summary", "memory_id", "reason", "created_at"],
+      "properties": {
+        "id": { "$ref": "#/$defs/identifier" },
+        "agent": { "type": "string", "minLength": 3, "maxLength": 80 },
+        "summary": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "memory_id": { "type": ["string", "null"], "maxLength": 80 },
+        "reason": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "created_at": { "type": "string", "format": "date-time" }
+      }
+    },
+    "evidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind", "ref", "status", "captured_at"],
+      "properties": {
+        "id": { "$ref": "#/$defs/identifier" },
+        "kind": {
+          "type": "string",
+          "enum": ["url", "file", "document", "human_statement"]
+        },
+        "ref": { "type": "string", "minLength": 1, "maxLength": 2048 },
+        "sha256": { "type": ["string", "null"], "pattern": "^[0-9a-f]{64}$" },
+        "status": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "captured_at": { "type": "string", "format": "date-time" },
+        "note": { "type": ["string", "null"], "maxLength": 500 }
+      }
+    },
+    "constraint": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "text", "severity", "active", "created_by", "created_at"],
+      "properties": {
+        "id": { "$ref": "#/$defs/identifier" },
+        "text": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "severity": { "type": "string", "enum": ["info", "warn", "error"] },
+        "active": { "type": "boolean" },
+        "created_by": { "type": "string", "minLength": 3, "maxLength": 80 },
+        "created_at": { "type": "string", "format": "date-time" }
+      }
+    },
+    "agent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "role", "trust", "registered_at"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^agent:[a-z0-9][a-z0-9._-]{0,63}$" },
+        "role": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "trust": { "type": "string", "enum": ["untrusted", "trusted", "human", "system"] },
+        "registered_at": { "type": "string", "format": "date-time" }
+      }
+    },
+    "handoff": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "from", "to", "reason", "created_at", "state_version"],
+      "properties": {
+        "id": { "$ref": "#/$defs/identifier" },
+        "from": { "type": "string", "minLength": 3, "maxLength": 80 },
+        "to": { "type": "string", "minLength": 3, "maxLength": 80 },
+        "reason": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "created_at": { "type": "string", "format": "date-time" },
+        "state_version": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "pending_change": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "transaction_id",
+        "description",
+        "requested_by",
+        "created_at",
+        "requires_approval"
+      ],
+      "properties": {
+        "transaction_id": { "$ref": "#/$defs/identifier" },
+        "description": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "requested_by": { "type": "string", "minLength": 3, "maxLength": 80 },
+        "created_at": { "type": "string", "format": "date-time" },
+        "requires_approval": { "type": "boolean" }
+      }
+    },
+    "approved_change": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "transaction_id",
+        "approval_id",
+        "description",
+        "approved_by",
+        "approved_at"
+      ],
+      "properties": {
+        "transaction_id": { "$ref": "#/$defs/identifier" },
+        "approval_id": { "$ref": "#/$defs/identifier" },
+        "description": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "approved_by": { "type": "string", "minLength": 3, "maxLength": 80 },
+        "approved_at": { "type": "string", "format": "date-time" }
+      }
+    },
+    "budget": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tokens_remaining", "cost_remaining_usd", "steps_remaining", "consumed"],
+      "properties": {
+        "tokens_remaining": { "type": ["integer", "null"], "minimum": 0 },
+        "cost_remaining_usd": { "type": ["number", "null"], "minimum": 0 },
+        "steps_remaining": { "type": ["integer", "null"], "minimum": 0 },
+        "consumed": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["tokens", "cost_usd", "steps"],
+          "properties": {
+            "tokens": { "type": "integer", "minimum": 0 },
+            "cost_usd": { "type": "number", "minimum": 0 },
+            "steps": { "type": "integer", "minimum": 0 }
+          }
+        }
+      }
+    },
+    "audit_reference": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["head_hash", "event_count"],
+      "properties": {
+        "head_hash": { "$ref": "#/$defs/digest" },
+        "event_count": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "rollback": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["from_version", "to_version", "actor", "reason", "at"],
+      "properties": {
+        "from_version": { "type": "integer", "minimum": 1 },
+        "to_version": { "type": "integer", "minimum": 1 },
+        "actor": { "type": "string", "minLength": 3, "maxLength": 80 },
+        "reason": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "at": { "type": "string", "format": "date-time" }
+      }
+    },
+    "origin": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind"],
+      "properties": {
+        "kind": { "type": "string", "enum": ["created", "imported", "rollback", "migration"] },
+        "source_digest": { "type": ["string", "null"], "pattern": "^sha256:[0-9a-f]{64}$" },
+        "note": { "type": ["string", "null"], "maxLength": 300 }
+      }
+    },
+    "integrity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["algorithm", "canonicalization", "digest"],
+      "properties": {
+        "algorithm": { "const": "sha256" },
+        "canonicalization": { "const": "agentvault-c14n-v1" },
+        "digest": { "$ref": "#/$defs/digest" }
+      }
+    }
+  }
+}

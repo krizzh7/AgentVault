@@ -1,0 +1,41 @@
+# Example sandbox policy for the three-agent scenario.
+# Review before use. It is deliberately narrow.
+
+[profile]
+name = "networked"
+
+[network]
+mode = "allowlist"
+allow_private = false
+allow_metadata = false
+# Replace with the package index or API your agent actually needs.
+allow = [
+  { host = "pypi.org", port = 443, protocol = "tcp" },
+]
+
+[filesystem]
+# Extra read-only data for the researcher agent (relative to the project).
+read = ["data/handbook"]
+# Extra scratch space; /work is always writable.
+write = ["scratch"]
+# Only add executables you have reviewed (relative to the project).
+execute = []
+# Relative to the project, or absolute for a host path.
+deny = ["credentials"]
+include_project_readonly = true
+
+[resources]
+cpu_seconds = 30
+cpu_percent = 100
+memory_mb = 256
+pids = 64
+timeout_seconds = 60
+file_size_mb = 32
+open_files = 128
+
+[seccomp]
+extra_deny = []
+kill_on_violation = false
+
+[identity]
+name = "invariant-agent"

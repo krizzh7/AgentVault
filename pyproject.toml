@@ -1,0 +1,61 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "agentvault"
+version = "0.1.0"
+description = "Invariant: deterministic state assertions and memory integrity for multi-agent systems."
+readme = "README.md"
+requires-python = ">=3.11"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+authors = [{ name = "Invariant contributors" }]
+keywords = ["ai-agents", "security", "memory", "provenance", "audit", "mcp"]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Environment :: Console",
+  "Intended Audience :: Developers",
+  "Operating System :: POSIX :: Linux",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.14",
+  "Topic :: Security",
+  "Topic :: Software Development :: Libraries",
+]
+dependencies = []
+
+[project.optional-dependencies]
+# Ed25519 audit signatures. The hash chain works without it.
+crypto = ["cryptography>=42"]
+# Model Context Protocol server. The core engine works without it.
+mcp = ["mcp>=2.0,<3"]
+dev = ["pytest>=8.0", "pytest-timeout>=2.3"]
+
+[project.scripts]
+agentvault = "agentvault.cli:main"
+
+[project.urls]
+Documentation = "https://github.com/agentvault-project/agentvault#readme"
+Source = "https://github.com/agentvault-project/agentvault"
+
+[tool.setuptools]
+package-dir = { "" = "src" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+agentvault = ["schemas/*.json"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"
+markers = [
+  "security: security regression tests",
+  "e2e: end-to-end CLI and demo tests",
+]
+pythonpath = ["src"]
+timeout = 120
