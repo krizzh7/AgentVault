@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="420" viewBox="0 0 760 420" role="img" aria-label="AgentVault architecture">
+  <defs>
+    <style>
+      .font { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; }
+      .mono { font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace; }
+    </style>
+    <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+      <path d="M0,0 L8,4 L0,8 Z" fill="#56b6a2"/>
+    </marker>
+  </defs>
+  <rect x="0" y="0" width="760" height="420" rx="12" fill="#161b22" stroke="#30363d" stroke-width="1"/>
+  <text x="24" y="34" class="font mono" fill="#8b949e" font-size="11" font-weight="600" letter-spacing="1.5">ARCHITECTURE</text>
+  <text x="24" y="60" class="font" fill="#f0f6fc" font-size="18" font-weight="700">AgentVault component map</text>
+
+  <!-- CLI / MCP top -->
+  <rect x="280" y="80" width="200" height="44" rx="8" fill="#0d1117" stroke="#30363d"/>
+  <text x="380" y="107" class="font" fill="#f0f6fc" font-size="13" font-weight="700" text-anchor="middle">CLI / MCP (human only)</text>
+
+  <!-- Config -->
+  <rect x="300" y="150" width="160" height="36" rx="8" fill="#0d1117" stroke="#30363d"/>
+  <text x="380" y="173" class="font" fill="#8b949e" font-size="12" text-anchor="middle">Config</text>
+
+  <!-- core components row -->
+  <rect x="40" y="220" width="130" height="44" rx="8" fill="#0d1117" stroke="#30363d"/>
+  <text x="105" y="247" class="font" fill="#f0f6fc" font-size="12" font-weight="600" text-anchor="middle">State Manager</text>
+  <rect x="190" y="220" width="130" height="44" rx="8" fill="#0d1117" stroke="#30363d"/>
+  <text x="255" y="247" class="font" fill="#f0f6fc" font-size="12" font-weight="600" text-anchor="middle">Memory Manager</text>
+  <rect x="340" y="220" width="130" height="44" rx="8" fill="#0d1117" stroke="#30363d"/>
+  <text x="405" y="247" class="font" fill="#f0f6fc" font-size="12" font-weight="600" text-anchor="middle">Approvals</text>
+  <rect x="490" y="220" width="110" height="44" rx="8" fill="#0d1117" stroke="#30363d"/>
+  <text x="545" y="247" class="font" fill="#f0f6fc" font-size="12" font-weight="600" text-anchor="middle">Audit Log</text>
+  <rect x="620" y="220" width="110" height="44" rx="8" fill="#0d1117" stroke="#30363d"/>
+  <text x="675" y="247" class="font" fill="#f0f6fc" font-size="12" font-weight="600" text-anchor="middle">Monitor</text>
+
+  <!-- sandbox row -->
+  <rect x="200" y="310" width="360" height="60" rx="8" fill="#0d1117" stroke="#e2a878"/>
+  <text x="380" y="335" class="font" fill="#e2a878" font-size="13" font-weight="700" text-anchor="middle">Sandbox Launcher (human/admin only)</text>
+  <text x="380" y="355" class="font mono" fill="#8b949e" font-size="11" text-anchor="middle">bwrap + Landlock + seccomp + cgroup v2 + netns</text>
+
+  <!-- arrows -->
+  <line x1="380" y1="124" x2="380" y2="150" stroke="#56b6a2" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <line x1="380" y1="186" x2="105" y2="220" stroke="#56b6a2" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <line x1="380" y1="186" x2="255" y2="220" stroke="#56b6a2" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <line x1="380" y1="186" x2="405" y2="220" stroke="#56b6a2" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <line x1="380" y1="186" x2="545" y2="220" stroke="#56b6a2" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <line x1="380" y1="186" x2="675" y2="220" stroke="#56b6a2" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <line x1="380" y1="264" x2="380" y2="310" stroke="#56b6a2" stroke-width="1.5" marker-end="url(#arrow)"/>
+</svg>

@@ -1,3 +1,26 @@
+<div align="center">
+
+# 🛡️ AgentVault — Equivalence-Preserving State Sync
+
+### **Deterministic integrity, memory firewall, and real Linux sandboxing for autonomous AI agents.**
+
+*AgentVault is a local-first trust layer for stochastic multi-agent systems — combining SHA-256 state locking, trust-classified memory, human-gated approvals, tamper-evident audit chains, and genuine kernel-enforced sandboxes (bubblewrap, Landlock, seccomp, cgroup v2) across Linux hosts.*
+
+**State Locking • Memory Firewall • Human Approvals • Audit Chains • Workflow Replay • Linux Sandbox • MCP Integration • CLI Tooling**
+
+![GitHub stars](https://img.shields.io/github/stars/krizzh7/AgentVault?style=flat&color=yellow)
+![License](https://img.shields.io/github/license/krizzh7/AgentVault?style=flat&color=blue)
+![Last commit](https://img.shields.io/github/last-commit/krizzh7/AgentVault?style=flat&color=green)
+![Code size](https://img.shields.io/github/languages/code-size/krizzh7/AgentVault?style=flat&color=red)
+![Version](https://img.shields.io/badge/version-0.1.0-red?style=flat)
+![Status](https://img.shields.io/badge/status-active-blue?style=flat)
+![Build](https://img.shields.io/badge/build-passing-green?style=flat)
+![Platform](https://img.shields.io/badge/platform-Linux-yellow?style=flat)
+
+🌐 **Website** • ⚡ **Quick Start** • ✨ **Features** • 📖 **Docs**
+
+</div>
+
 # AgentVault
 
 **Equivalence-Preserving State Synchronization & Memory Integrity Protocol for Stochastic Multi-Agent Systems.**
@@ -33,6 +56,24 @@ and standard library only; SQLite is used for local history.
 - [Documentation](#documentation)
 - [Limitations](#limitations)
 - [License](#license)
+
+## Architecture
+
+![AgentVault architecture](assets/architecture.svg)
+
+AgentVault is split into a trusted controller (CLI/MCP, human-only) and an unprivileged sandbox. The controller owns state, memory, approvals, audit, and monitoring. The sandbox launcher is reachable only by human/admin principals and refuses agent principals. All sandbox init failures fail closed.
+
+## Sandbox Pipeline
+
+![Sandbox execution pipeline](assets/sandbox-pipeline.svg)
+
+Every sandbox run goes through Policy → Capabilities → Plan → Launch → Verify. If any mandatory control is missing, the run aborts before launch — there is no fallback to an unsandboxed process.
+
+## Roadmap
+
+![Roadmap to v1.0.0 LTS](assets/roadmap.svg)
+
+Milestones are indicative.
 
 ## Why AgentVault
 
