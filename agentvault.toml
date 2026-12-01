@@ -1,0 +1,72 @@
+# AgentVault project configuration.
+# Unknown keys are rejected so a typo cannot silently weaken policy.
+
+[project]
+id = "prj_7bcab3301747b85b"
+name = "AgentVault"
+created_at = "2026-12-01T16:08:07.656590Z"
+
+[state]
+protocol_version = "1.0"
+max_file_bytes = 67108864
+protected_paths = ["state.lock.json", "agentvault.toml", "src/**", "config/**", "migrations/**", "deploy/**", ".github/**"]
+require_approval_for_protected_changes = true
+require_approval_for_unlock = true
+require_approval_for_rollback = true
+require_approval_for_import = true
+
+[memory]
+max_content_bytes = 65536
+max_evidence_items = 16
+require_evidence_for_verification = true
+allow_declared_evidence_for_verification = false
+conflict_blocks_promotion = true
+max_parent_refs = 32
+
+[network]
+enabled = false
+timeout_seconds = 5.0
+max_redirects = 3
+max_bytes = 65536
+allow_hosts = []
+
+[approvals]
+default_ttl_minutes = 60.0
+high_risk_requires_human = true
+allow_self_approval = false
+sign_approvals = false
+
+[monitoring]
+max_repeated_actions = 3
+max_handoff_depth = 6
+max_retries = 3
+max_duration_seconds = 3600
+max_cost_usd = 0.5
+max_steps = 200
+max_tokens = 100000
+detect_agent_cycles = true
+require_approval_to_resume = true
+
+[secrets]
+mode = "quarantine"
+pii_action = "redact"
+block_outbound = true
+
+[audit]
+require_signatures = false
+sign_events = false
+
+[sandbox]
+enabled = true
+default_profile = "strict"
+policy_path = "sandbox.toml"
+identity = "agentvault-agent"
+require_dedicated_identity = true
+require_landlock = true
+require_seccomp = true
+require_namespaces = true
+require_cgroup = true
+require_network_namespace = true
+allow_unrestricted_network = false
+max_output_bytes = 1048576
+keep_runs = 20

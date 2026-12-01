@@ -2,13 +2,13 @@
 import json
 import time
 from datetime import datetime, timezone
-from src.agentvault.config import Config
-from src.agentvault.state.state_manager import StateManager
-from src.agentvault.memory.memory_manager import MemoryManager
-from src.agentvault.security.security import SecurityManager
-from src.agentvault.audit.audit import AuditLog
-from src.agentvault.security.sandbox import Sandbox
-from src.agentvault.replay.replay import ReplayEngine
+from agentvault.config import Config
+from agentvault.state.manager import StateManager
+from agentvault.memory.manager import MemoryManager
+from agentvault.security.security import SecurityManager
+from agentvault.audit.audit import AuditLog
+from agentvault.security.sandbox import Sandbox
+from agentvault.replay.replay import ReplayEngine
 
 def main():
     """Run the three-agent failure demonstration."""

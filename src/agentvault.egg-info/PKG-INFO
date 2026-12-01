@@ -1,8 +1,8 @@
 Metadata-Version: 2.4
 Name: agentvault
 Version: 0.1.0
-Summary: AgentVault: deterministic state assertions and memory integrity for multi-agent systems.
-Author: AgentVault contributors
+Summary: Invariant: deterministic state assertions and memory integrity for multi-agent systems.
+Author: Invariant contributors
 License-Expression: Apache-2.0
 Project-URL: Documentation, https://github.com/agentvault-project/agentvault#readme
 Project-URL: Source, https://github.com/agentvault-project/agentvault
