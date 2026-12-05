@@ -1,0 +1,88 @@
+name: Privileged Linux sandbox
+
+# Real kernel controls cannot be proven on a generic hosted runner. Set the
+# repository variable AGENTVAULT_SANDBOX_RUNNER to a self-hosted Linux runner
+# (or VM runner) with bubblewrap, Landlock ABI >= 1, seccomp, cgroup v2 and
+# nftables, and run it as root with the dedicated agentvault-agent identity.
+# Without that host the workflow still asserts fail-closed behaviour (exit 9)
+# and the agent-principal gate (exit 3), but skips the privileged test suite.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sandbox-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  kernel-sandbox:
+    name: Kernel controls
+    if: >-
+      github.event_name != 'pull_request' ||
+      contains(github.event.pull_request.labels.*.name, 'sandbox')
+    runs-on: ${{ vars.AGENTVAULT_SANDBOX_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 30
+    env:
+      VENV: ${{ runner.temp }}/agentvault-sandbox-venv
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Create isolated virtual environment
+        run: |
+          python -m venv "$VENV"
+          echo "$VENV/bin" >> "$GITHUB_PATH"
+
+      - name: Install test extra
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e '.[dev,crypto]'
+
+      - name: Report host kernel capabilities
+        run: |
+          id
+          uname -a
+          for bin in bwrap setpriv nft ip; do command -v "$bin" || echo "missing: $bin"; done
+          cat /proc/self/status | grep -E '^(Seccomp|NoNewPrivs|CapEff):' || true
+
+      - name: Sandbox doctor (exit code must match readiness)
+        id: sandbox
+        run: python scripts/ci_contracts.py doctor --expect auto --output "$GITHUB_OUTPUT"
+
+      - name: Missing or unverified controls fail closed (exit 9)
+        if: steps.sandbox.outputs.ready != 'true'
+        run: python scripts/ci_contracts.py doctor --expect blocked
+
+      - name: Ready host reports success (exit 0)
+        if: steps.sandbox.outputs.ready == 'true'
+        run: python scripts/ci_contracts.py doctor --expect ready
+
+      - name: Missing required control never launches a process (exit 9)
+        run: python scripts/ci_contracts.py sandbox-fail-closed
+
+      - name: Agent principals are rejected (exit 3)
+        run: python scripts/ci_contracts.py sandbox-agent-gate
+
+      - name: Real Linux security test suite
+        if: steps.sandbox.outputs.ready == 'true'
+        run: python -m pytest -q -m security
+
+      - name: Fail-closed integration and sandbox CLI tests
+        if: steps.sandbox.outputs.ready == 'true'
+        run: python -m pytest -q tests/integration tests/e2e/test_cli.py
+
+      - name: Filesystem and network isolation probe
+        if: steps.sandbox.outputs.ready == 'true'
+        run: python scripts/ci_contracts.py sandbox-probe

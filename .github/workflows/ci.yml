@@ -1,0 +1,132 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Python ${{ matrix.python }} / ${{ matrix.install.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ['3.11', '3.12']
+        install:
+          - name: minimal
+            extras: ''
+          - name: full
+            extras: '.[dev,crypto,mcp]'
+    env:
+      VENV: ${{ runner.temp }}/agentvault-venv
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+
+      - name: Create isolated virtual environment
+        run: |
+          python -m venv "$VENV"
+          echo "$VENV/bin" >> "$GITHUB_PATH"
+
+      - name: Upgrade packaging tools
+        run: python -m pip install --upgrade pip setuptools wheel
+
+      - name: Install target (${{ matrix.install.name }})
+        run: |
+          if [ -n '${{ matrix.install.extras }}' ]; then
+            python -m pip install '${{ matrix.install.extras }}'
+          else
+            python -m pip install .
+          fi
+
+      # This runs before any test tooling is added, so it really does prove
+      # that the stdlib-only core has zero third-party runtime dependencies.
+      - name: Prove zero third-party runtime dependencies (minimal only)
+        if: matrix.install.name == 'minimal'
+        run: python scripts/ci_contracts.py zero-deps
+
+      - name: Add test tooling after the zero-dependency proof (minimal only)
+        if: matrix.install.name == 'minimal'
+        run: python -m pip install 'pytest>=8.0' 'pytest-timeout>=2.3'
+
+      - name: Run test suite
+        run: python -m pytest -q
+
+      - name: Assert exact CLI exit codes 0-9 and --json contracts
+        run: python scripts/ci_contracts.py exit-codes
+
+      - name: state verify --deep and audit verify on a clean project
+        run: python scripts/ci_contracts.py integrity
+
+      - name: Offline three-agent demo on a clean directory
+        run: python scripts/ci_contracts.py demo
+
+  quality:
+    name: Static and supply-chain checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      VENV: ${{ runner.temp }}/agentvault-quality-venv
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install quality tooling
+        run: |
+          python -m venv "$VENV"
+          echo "$VENV/bin" >> "$GITHUB_PATH"
+          python -m pip install --upgrade pip
+          python -m pip install ruff mypy pip-audit '.[dev,crypto,mcp]'
+
+      # Blocking: syntax errors are never acceptable, whatever the baseline.
+      - name: Syntax gate (blocking)
+        run: |
+          python -m compileall -q src scripts
+          ruff check --select E9 --no-cache .
+
+      # Advisory: this repository has a pre-existing ruff/mypy baseline
+      # (see docs/ci.md). Flip continue-on-error to false once it is cleared.
+      - name: Ruff lint (advisory baseline)
+        continue-on-error: true
+        run: ruff check --no-cache --output-format=github .
+
+      - name: Ruff S rules / secret hygiene (advisory baseline)
+        continue-on-error: true
+        run: ruff check --no-cache --select S --output-format=github src scripts
+
+      - name: Mypy type check (advisory baseline)
+        continue-on-error: true
+        run: mypy src/agentvault --ignore-missing-imports
+
+      - name: Dependency audit (advisory; check transitive extras)
+        continue-on-error: true
+        run: pip-audit --progress-spinner off
+
+  dogfood:
+    name: Reusable integrity gate (dogfood)
+    # Local reusable workflows are not available to pull requests from forks.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    uses: ./.github/workflows/ci-gate.yml
+    with:
+      python-version: '3.12'
+      project-path: '.'
+      use-local-checkout: true

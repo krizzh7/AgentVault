@@ -1,0 +1,26 @@
+# Example caller for a downstream repository.
+# Copy this file to .github/workflows/pre-deploy.yml in your own repository.
+#
+# The target project directory must contain a sealed state.lock.json and the
+# .agentvault/ runtime directory. Pin agentvault-ref to a tag or commit SHA in
+# production; "main" is shown only for convenience.
+
+name: Pre-deploy integrity gate
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  agentvault-gate:
+    name: Verify AgentVault integrity
+    uses: krizzh7/AgentVault/.github/workflows/ci-gate.yml@main
+    with:
+      python-version: '3.12'
+      project-path: '.'
+      use-local-checkout: false
+      agentvault-ref: 'v0.1.0'

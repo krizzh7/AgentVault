@@ -1,0 +1,78 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    name: Build, attest and publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    env:
+      VENV: ${{ runner.temp }}/agentvault-build-venv
+    steps:
+      - name: Check out tagged revision
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install build tooling
+        run: |
+          python -m venv "$VENV"
+          echo "$VENV/bin" >> "$GITHUB_PATH"
+          python -m pip install --upgrade pip
+          python -m pip install build twine
+
+      - name: Build sdist and wheel
+        run: python -m build
+
+      - name: Validate distributions with twine
+        run: python -m twine check dist/*
+
+      - name: Generate SHA256SUMS
+        run: |
+          set -euo pipefail
+          cd dist
+          sha256sum ./*.whl ./*.tar.gz > SHA256SUMS
+          cat SHA256SUMS
+
+      - name: Smoke-test installation from the built wheel
+        run: |
+          set -euo pipefail
+          WHEEL_VENV="$RUNNER_TEMP/agentvault-wheel-venv"
+          python -m venv "$WHEEL_VENV"
+          "$WHEEL_VENV/bin/python" -m pip install --upgrade pip
+          "$WHEEL_VENV/bin/python" -m pip install "$GITHUB_WORKSPACE"/dist/*.whl
+          # Run outside the checkout so imports resolve from the wheel only.
+          cd "$RUNNER_TEMP"
+          "$WHEEL_VENV/bin/agentvault" --version
+          "$WHEEL_VENV/bin/agentvault" init --root "$RUNNER_TEMP/av-smoke" --name Smoke --json > smoke.json
+          "$WHEEL_VENV/bin/agentvault" --root "$RUNNER_TEMP/av-smoke" state verify --deep --json > state.json
+          "$WHEEL_VENV/bin/agentvault" --root "$RUNNER_TEMP/av-smoke" audit verify --json > audit.json
+
+      - name: Attest build provenance for the distributions
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: dist/*
+
+      - name: Create GitHub Release with artifacts and checksums
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          files: dist/*
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          body: |
+            Verify the downloads with `sha256sum -c SHA256SUMS`.
+            Build provenance attestations are attached to every artifact.

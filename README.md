@@ -308,6 +308,7 @@ agentvault sandbox doctor|plan|run|runs|identity show|identity ensure
 - [Sandbox and threat model](docs/sandbox.md)
 - [MCP integration](docs/mcp.md)
 - [Operations](docs/operations.md)
+- [Continuous integration and delivery](docs/ci.md)
 - [Verification report](docs/verification.md)
 - [Specification](SPEC.md)
 - [Security policy](SECURITY.md)
