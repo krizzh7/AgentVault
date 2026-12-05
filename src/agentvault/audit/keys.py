@@ -54,7 +54,7 @@ def require_crypto() -> None:
     if not CRYPTO_AVAILABLE:
         raise ConfigError(
             "Ed25519 support is not installed",
-            hint="Install the optional dependency: pip install 'agentvault-agentvault[crypto]'",
+            hint="Install the optional dependency: pip install 'agentvault[crypto]'",
         )
 
 

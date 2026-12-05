@@ -22,7 +22,7 @@ from agentvault.errors import AuthorizationRequired, SandboxUnavailable
 
 pytestmark = pytest.mark.security
 
-PROBE_PREFIX = "INVARIANT_PROBE:"
+PROBE_PREFIX = "AGENTVAULT_PROBE:"
 
 PROBE_TEMPLATE = '''\
 import ctypes, json, os, socket, sys

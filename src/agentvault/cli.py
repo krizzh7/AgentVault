@@ -27,6 +27,7 @@ from .errors import (
     UsageError,
     ValidationError,
 )
+from .util.env import env_flag, env_value
 from .util.ids import human_actor, validate_actor
 
 # ---------------------------------------------------------------------------
@@ -55,8 +56,10 @@ class Context:
         self.args = args
         self.json = bool(getattr(args, "json", False))
         self.quiet = bool(getattr(args, "quiet", False))
-        self.root = Path(getattr(args, "root", None) or os.environ.get("INVARIANT_ROOT") or os.getcwd())
-        actor = getattr(args, "actor", None) or os.environ.get("INVARIANT_ACTOR")
+        self.root = Path(
+            getattr(args, "root", None) or env_value("ROOT") or os.getcwd()
+        )
+        actor = getattr(args, "actor", None) or env_value("ACTOR")
         if not actor:
             actor = human_actor(os.environ.get("USER") or os.environ.get("LOGNAME") or "operator")
         validate_actor(actor)
@@ -71,6 +74,7 @@ class Context:
         self._monitor = None
         self._replay = None
         self._graph = None
+        self._capabilities = None
 
     # -- lazy wiring ------------------------------------------------------
     def _open(self) -> None:
@@ -153,6 +157,15 @@ class Context:
         if self._graph is None:
             self._graph = GraphEngine(self._db)
         return self._graph
+
+    @property
+    def capabilities(self):
+        from .capabilities.manager import CapabilityManager
+
+        self._open()
+        if self._capabilities is None:
+            self._capabilities = CapabilityManager(self._config, self._db, self._audit)
+        return self._capabilities
 
     def launcher(self):
         from .sandbox.launcher import SandboxLauncher
@@ -1034,6 +1047,7 @@ def cmd_workflow_record_tool(ctx: Context) -> int:
         response=response,
         status=args.status,
         live=args.live,
+        lease_id=args.lease,
     )
     ctx.emit({"ok": True, **data}, title="Tool call recorded", lines=[f"Event: {data['id']}"])
     return 0
@@ -1167,6 +1181,7 @@ def cmd_sandbox_plan(ctx: Context) -> int:
         profile=args.profile,
         policy_file=args.policy,
         allow_unrestricted_network=args.allow_unrestricted_network,
+        lease_id=args.lease,
     )
     if ctx.json:
         ctx.emit(data)
@@ -1206,6 +1221,7 @@ def cmd_sandbox_run(ctx: Context) -> int:
         profile=args.profile,
         policy_file=args.policy,
         allow_unrestricted_network=args.allow_unrestricted_network,
+        lease_id=args.lease,
     )
     if ctx.json:
         ctx.emit(report)
@@ -1288,6 +1304,278 @@ def cmd_sandbox_identity(ctx: Context) -> int:
         ],
     )
     return 0 if data.get("exists") else 5
+
+
+# -- agent identities / capability leases -----------------------------------
+def _csv(values: list[str] | None) -> list[str]:
+    result: list[str] = []
+    for value in values or []:
+        for item in str(value).split(","):
+            item = item.strip()
+            if item:
+                result.append(item)
+    return result
+
+
+def _lease_issue_kwargs(args: argparse.Namespace) -> dict[str, Any]:
+    resources: dict[str, int] = {}
+    for key, attr in (
+        ("cpu_seconds", "cpu_seconds"),
+        ("cpu_percent", "cpu_percent"),
+        ("memory_mb", "memory_mb"),
+        ("storage_mb", "storage_mb"),
+        ("pids", "pids"),
+        ("timeout_seconds", "timeout_seconds"),
+        ("file_size_mb", "file_size_mb"),
+        ("open_files", "open_files"),
+    ):
+        value = getattr(args, attr, None)
+        if value is not None:
+            resources[key] = value
+    return {
+        "operations": _csv(args.operations),
+        "filesystem": {
+            "read": _csv(getattr(args, "read", None)),
+            "write": _csv(getattr(args, "write", None)),
+        },
+        "network": _csv(getattr(args, "network", None)),
+        "resources": resources,
+        "tool_budget": getattr(args, "tool_budget", None),
+        "ttl_minutes": getattr(args, "ttl_minutes", None),
+    }
+
+
+def cmd_agent(ctx: Context) -> int:
+    from .errors import UsageError
+
+    args = ctx.args
+    manager = ctx.capabilities
+    action = args.agent_action
+    if action == "register":
+        agent = manager.register_agent(
+            name=args.name,
+            registered_by=ctx.actor,
+            owner=args.owner,
+            os_user=args.os_user,
+            os_uid=args.os_uid,
+        )
+        ctx.emit(
+            {"ok": True, "agent": agent},
+            title="Agent identity",
+            lines=[
+                f"Name : {agent['name']}",
+                f"ID   : {agent['id']}",
+                f"Actor: {agent['actor']}",
+                f"Owner: {agent['owner']}",
+                f"OS   : {agent.get('os_user') or '-'} uid={agent.get('os_uid') if agent.get('os_uid') is not None else '-'}",
+            ],
+        )
+        return 0
+    if action == "list":
+        agents = manager.list_agents(status=args.status)
+        data = {"ok": True, "count": len(agents), "agents": agents}
+        if ctx.json:
+            ctx.emit(data)
+            return 0
+        table = [
+            [item["name"], item["id"], item["actor"], item["status"], item["owner"]]
+            for item in agents
+        ]
+        ctx.emit(
+            data,
+            title="Agent identities",
+            lines=_table(table, ["NAME", "ID", "ACTOR", "STATUS", "OWNER"]),
+        )
+        return 0
+    if action == "show":
+        agent = manager.get_agent(args.identifier)
+        ctx.emit({"ok": True, "agent": agent}, title="Agent identity")
+        return 0
+    if action == "disable":
+        agent = manager.disable_agent(
+            args.identifier, disabled_by=ctx.actor, reason=args.reason
+        )
+        ctx.emit(
+            {"ok": True, "agent": agent},
+            title="Agent disabled",
+            lines=[
+                f"Name    : {agent['name']}",
+                f"Status  : {agent['status']}",
+                f"Revoked : {', '.join(agent['revoked_leases']) or '(none)'}",
+            ],
+        )
+        return 0
+    raise UsageError(f"unknown agent action: {action}")
+
+
+def _emit_lease(ctx: Context, lease: dict[str, Any], *, title: str = "Capability lease") -> int:
+    if ctx.json:
+        ctx.emit({"ok": True, "lease": lease})
+        return 0
+    lines = [
+        f"ID       : {lease['id']}",
+        f"Agent    : {lease['agent_actor']} ({lease['agent_id']})",
+        f"Status   : {lease['status']}",
+        f"Issued by: {lease['issued_by']}",
+        f"Parent   : {lease.get('parent_id') or '-'}",
+        f"Expires  : {lease['expires_at']}",
+        f"Ops      : {', '.join(lease['operations'])}",
+        f"FS read  : {', '.join(lease['filesystem']['read']) or '(none)'}",
+        f"FS write : {', '.join(lease['filesystem']['write']) or '(none)'}",
+        f"Network  : {', '.join(lease['network']) or '(none)'}",
+        f"Resources: {json.dumps(lease['resources'], sort_keys=True)}",
+        f"Budget   : {lease['tool_calls_used']}/{lease['tool_budget']} used"
+        + (" (unlimited)" if lease['tool_budget'] is None else ""),
+        f"Binding  : {lease['binding']}{'' if lease['binding_valid'] else ' (INVALID)'}",
+    ]
+    ctx.emit({"ok": True, "lease": lease}, title=title, lines=lines)
+    return 0
+
+
+def cmd_capability(ctx: Context) -> int:
+    from .errors import UsageError
+
+    args = ctx.args
+    manager = ctx.capabilities
+    action = args.capability_action
+    if action == "issue":
+        lease = manager.issue(agent=args.agent, issued_by=ctx.actor, **_lease_issue_kwargs(args))
+        return _emit_lease(ctx, lease, title="Capability lease issued")
+    if action == "delegate":
+        lease = manager.delegate(
+            args.parent, agent=args.agent, issued_by=ctx.actor, **_lease_issue_kwargs(args)
+        )
+        return _emit_lease(ctx, lease, title="Capability lease delegated")
+    if action == "list":
+        leases = manager.list(agent=args.agent, status=args.status, limit=args.limit)
+        data = {"ok": True, "count": len(leases), "leases": leases}
+        if ctx.json:
+            ctx.emit(data)
+            return 0
+        table = [
+            [
+                item["id"],
+                item["agent_actor"],
+                item["status"],
+                str(item["tool_calls_used"]),
+                "unlimited" if item["tool_budget"] is None else str(item["tool_budget"]),
+                item["expires_at"],
+            ]
+            for item in leases
+        ]
+        ctx.emit(
+            data,
+            title="Capability leases",
+            lines=_table(table, ["ID", "AGENT", "STATUS", "USED", "BUDGET", "EXPIRES"]),
+        )
+        return 0
+    if action == "show":
+        return _emit_lease(ctx, manager.get(args.lease))
+    if action == "verify":
+        lease = manager.verify(args.lease, operation=args.operation, actor=ctx.actor)
+        return _emit_lease(ctx, lease, title="Capability lease verified")
+    if action == "consume":
+        result = manager.consume(
+            args.lease, operation=args.operation, actor=ctx.actor, amount=args.amount
+        )
+        ctx.emit(
+            {"ok": True, **result},
+            title="Tool-call budget consumed",
+            lines=[
+                f"Lease   : {result['lease_id']}",
+                f"Operation: {result['operation']}",
+                f"Used    : {result['used']}/{result['budget']}",
+                f"Remaining: {result['remaining']}",
+            ],
+        )
+        return 0
+    if action == "revoke":
+        result = manager.revoke(
+            args.lease, actor=ctx.actor, reason=args.reason, cascade=not args.no_cascade
+        )
+        ctx.emit(
+            result,
+            title="Capability lease revoked",
+            lines=[
+                f"Lease   : {result['lease_id']}",
+                f"Revoked : {len(result['revoked'])} lease(s)",
+                f"Runs    : {', '.join(result['runs_killed']) or '(none)'}",
+            ],
+        )
+        return 0
+    if action == "runs":
+        runs = manager.list_runs(
+            lease_id=args.lease, agent=args.agent, status=args.status, limit=args.limit
+        )
+        data = {"ok": True, "count": len(runs), "runs": runs}
+        if ctx.json:
+            ctx.emit(data)
+            return 0
+        table = [
+            [
+                item["id"],
+                item["lease_id"],
+                item["status"],
+                str(item.get("pid") or "-"),
+                item["started_at"],
+            ]
+            for item in runs
+        ]
+        ctx.emit(
+            data,
+            title="Agent runs",
+            lines=_table(table, ["RUN", "LEASE", "STATUS", "PID", "STARTED"]),
+        )
+        return 0
+    raise UsageError(f"unknown capability action: {action}")
+
+
+def cmd_emergency(ctx: Context) -> int:
+    from .errors import UsageError
+
+    args = ctx.args
+    manager = ctx.capabilities
+    action = args.emergency_action
+    if action == "status":
+        status = manager.status()
+        ctx.emit(
+            {"ok": True, **status},
+            title="Emergency status",
+            lines=[
+                f"Lockdown: {'ACTIVE' if status['lockdown']['active'] else 'off'}",
+                f"Reason  : {status['lockdown'].get('reason') or '-'}",
+                f"Agents  : {json.dumps(status['agents'], sort_keys=True)}",
+                f"Leases  : {json.dumps(status['leases'], sort_keys=True)}",
+                f"Runs    : {status['running_runs']} running",
+            ],
+        )
+        return 0
+    if action == "lockdown":
+        status = manager.lockdown(actor=ctx.actor, reason=args.reason)
+        ctx.emit({"ok": True, **status}, title="Project lockdown activated")
+        return 0
+    if action == "unlock":
+        status = manager.unlock(actor=ctx.actor, reason=args.reason)
+        ctx.emit({"ok": True, **status}, title="Project lockdown released")
+        return 0
+    if action == "kill":
+        result = manager.kill(
+            actor=ctx.actor,
+            lease_id=args.lease,
+            agent=args.agent,
+            all_runs=args.all,
+            reason=args.reason,
+        )
+        ctx.emit(
+            result,
+            title="Agent processes terminated",
+            lines=[
+                f"Killed: {result['count']}",
+                f"Runs  : {', '.join(result['runs_killed']) or '(none)'}",
+            ],
+        )
+        return 0
+    raise UsageError(f"unknown emergency action: {action}")
 
 
 # -- demo / mcp -------------------------------------------------------------
@@ -1593,6 +1881,7 @@ def build_parser() -> argparse.ArgumentParser:
     w.add_argument("--response", required=True, help="JSON")
     w.add_argument("--status", default="success")
     w.add_argument("--live", action="store_true")
+    w.add_argument("--lease", default=None, help="Capability lease charged for this tool call")
     w.set_defaults(func=cmd_workflow_record_tool)
 
     # replay
@@ -1639,12 +1928,14 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--profile", default=None)
     s.add_argument("--policy", default=None)
     s.add_argument("--allow-unrestricted-network", action="store_true")
+    s.add_argument("--lease", default=None, help="Capability lease covering sandbox.run")
     s.add_argument("command", nargs=argparse.REMAINDER)
     s.set_defaults(func=cmd_sandbox_plan)
     s = sb_sub.add_parser("run", help="Launch a command inside the sandbox", parents=[COMMON])
     s.add_argument("--profile", default=None)
     s.add_argument("--policy", default=None)
     s.add_argument("--allow-unrestricted-network", action="store_true")
+    s.add_argument("--lease", default=None, help="Capability lease covering sandbox.run")
     s.add_argument("command", nargs=argparse.REMAINDER)
     s.set_defaults(func=cmd_sandbox_run)
     s = sb_sub.add_parser("runs", help="List sandbox runs", parents=[COMMON])
@@ -1659,6 +1950,102 @@ def build_parser() -> argparse.ArgumentParser:
     i.add_argument("--name", default=None)
     i.add_argument("--uid", type=int, default=None)
     i.set_defaults(func=cmd_sandbox_identity, action="ensure")
+
+    # agent identities
+    agent = sub.add_parser("agent", help="Agent identities (human/administrator)", parents=[COMMON])
+    ag_sub = agent.add_subparsers(dest="agent_action", required=True)
+    a = ag_sub.add_parser("register", help="Register a durable agent identity", parents=[COMMON])
+    a.add_argument("name")
+    a.add_argument("--owner", default=None)
+    a.add_argument("--os-user", default=None)
+    a.add_argument("--os-uid", type=int, default=None)
+    a.set_defaults(func=cmd_agent)
+    a = ag_sub.add_parser("list", help="List agent identities", parents=[COMMON])
+    a.add_argument("--status", choices=["active", "disabled"], default=None)
+    a.set_defaults(func=cmd_agent)
+    a = ag_sub.add_parser("show", help="Show an agent identity", parents=[COMMON])
+    a.add_argument("identifier")
+    a.set_defaults(func=cmd_agent)
+    a = ag_sub.add_parser("disable", help="Disable an agent and revoke its leases", parents=[COMMON])
+    a.add_argument("identifier")
+    a.add_argument("--reason", default="")
+    a.set_defaults(func=cmd_agent)
+
+    # capability leases
+    capability = sub.add_parser("capability", help="Capability leases (human/administrator)", parents=[COMMON])
+    cap_sub = capability.add_subparsers(dest="capability_action", required=True)
+
+    def _lease_arguments(parser: argparse.ArgumentParser) -> None:
+        parser.add_argument("--agent", required=True)
+        parser.add_argument("--operations", action="append", default=None,
+                            help="Comma-separated operations, e.g. sandbox.run,tool.call")
+        parser.add_argument("--read", action="append", default=None, help="Read scope (repeatable)")
+        parser.add_argument("--write", action="append", default=None, help="Write scope (repeatable)")
+        parser.add_argument("--network", action="append", default=None, help="host:port destination")
+        parser.add_argument("--cpu-seconds", type=int, default=None)
+        parser.add_argument("--cpu-percent", type=int, default=None)
+        parser.add_argument("--memory-mb", type=int, default=None)
+        parser.add_argument("--storage-mb", type=int, default=None)
+        parser.add_argument("--pids", type=int, default=None)
+        parser.add_argument("--timeout-seconds", type=int, default=None)
+        parser.add_argument("--file-size-mb", type=int, default=None)
+        parser.add_argument("--open-files", type=int, default=None)
+        parser.add_argument("--tool-budget", type=int, default=None)
+        parser.add_argument("--ttl-minutes", type=float, default=None)
+
+    c = cap_sub.add_parser("issue", help="Issue a lease to an agent", parents=[COMMON])
+    _lease_arguments(c)
+    c.set_defaults(func=cmd_capability)
+    c = cap_sub.add_parser("delegate", help="Delegate a strictly narrower lease", parents=[COMMON])
+    c.add_argument("parent")
+    _lease_arguments(c)
+    c.set_defaults(func=cmd_capability)
+    c = cap_sub.add_parser("list", help="List capability leases", parents=[COMMON])
+    c.add_argument("--agent", default=None)
+    c.add_argument("--status", choices=["active", "revoked", "expired", "exhausted"], default=None)
+    c.add_argument("--limit", type=int, default=100)
+    c.set_defaults(func=cmd_capability)
+    c = cap_sub.add_parser("show", help="Show a capability lease", parents=[COMMON])
+    c.add_argument("lease")
+    c.set_defaults(func=cmd_capability)
+    c = cap_sub.add_parser("verify", help="Verify a lease against an operation", parents=[COMMON])
+    c.add_argument("lease")
+    c.add_argument("--operation", default=None)
+    c.set_defaults(func=cmd_capability)
+    c = cap_sub.add_parser("consume", help="Atomically spend tool-call budget", parents=[COMMON])
+    c.add_argument("lease")
+    c.add_argument("--operation", required=True)
+    c.add_argument("--amount", type=int, default=1)
+    c.set_defaults(func=cmd_capability)
+    c = cap_sub.add_parser("revoke", help="Revoke a lease and terminate its runs", parents=[COMMON])
+    c.add_argument("lease")
+    c.add_argument("--reason", required=True)
+    c.add_argument("--no-cascade", action="store_true")
+    c.set_defaults(func=cmd_capability)
+    c = cap_sub.add_parser("runs", help="List agent runs bound to leases", parents=[COMMON])
+    c.add_argument("--lease", default=None)
+    c.add_argument("--agent", default=None)
+    c.add_argument("--status", default=None)
+    c.add_argument("--limit", type=int, default=100)
+    c.set_defaults(func=cmd_capability)
+
+    # emergency controls
+    emergency = sub.add_parser("emergency", help="Lockdown and process termination", parents=[COMMON])
+    em_sub = emergency.add_subparsers(dest="emergency_action", required=True)
+    e = em_sub.add_parser("status", help="Show lockdown and lease state", parents=[COMMON])
+    e.set_defaults(func=cmd_emergency)
+    e = em_sub.add_parser("lockdown", help="Deny every agent lease (human only)", parents=[COMMON])
+    e.add_argument("--reason", required=True)
+    e.set_defaults(func=cmd_emergency)
+    e = em_sub.add_parser("unlock", help="Release the lockdown (human only)", parents=[COMMON])
+    e.add_argument("--reason", default="")
+    e.set_defaults(func=cmd_emergency)
+    e = em_sub.add_parser("kill", help="Terminate running agent processes", parents=[COMMON])
+    e.add_argument("--lease", default=None)
+    e.add_argument("--agent", default=None)
+    e.add_argument("--all", action="store_true")
+    e.add_argument("--reason", default="operator request")
+    e.set_defaults(func=cmd_emergency)
 
     # demo
     demo = sub.add_parser("demo", help="Run the offline three-agent demonstration", parents=[COMMON])
@@ -1681,7 +2068,7 @@ def _error_print(exc: AgentVaultError, json_mode: bool) -> None:
     print(f"error: {exc.message}", file=sys.stderr)
     if exc.hint:
         print(f"hint : {exc.hint}", file=sys.stderr)
-    if exc.details and os.environ.get("INVARIANT_DEBUG") == "1":
+    if exc.details and env_flag("DEBUG"):
         print(json.dumps(exc.details, indent=2, sort_keys=True, default=str), file=sys.stderr)
 
 
@@ -1700,10 +2087,10 @@ def main(argv: list[str] | None = None) -> int:
         print("interrupted", file=sys.stderr)
         return 130
     except Exception as exc:  # pragma: no cover - defensive boundary
-        if os.environ.get("INVARIANT_DEBUG") == "1":
+        if env_flag("DEBUG"):
             raise
         print(f"internal error: {type(exc).__name__}: {exc}", file=sys.stderr)
-        print("set INVARIANT_DEBUG=1 for a traceback", file=sys.stderr)
+        print("set AGENTVAULT_DEBUG=1 for a traceback", file=sys.stderr)
         return 1
 
 

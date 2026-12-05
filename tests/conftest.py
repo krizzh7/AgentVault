@@ -58,7 +58,7 @@ def cli(*args: str, cwd: Path | None = None, env: dict[str, str] | None = None):
     environment = {
         **os.environ,
         "PYTHONPATH": str(SRC),
-        "INVARIANT_ALLOW_INSECURE_KEYS": "1",
+        "AGENTVAULT_ALLOW_INSECURE_KEYS": "1",
     }
     if env:
         environment.update(env)

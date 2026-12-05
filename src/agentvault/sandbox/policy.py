@@ -172,6 +172,7 @@ class SandboxPolicy:
     require_seccomp: bool
     require_namespaces: bool
     warnings: list[str] = field(default_factory=list)
+    storage_mb: int | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -194,6 +195,7 @@ class SandboxPolicy:
                 "timeout_seconds": self.timeout_seconds,
                 "file_size_mb": self.file_size_mb,
                 "open_files": self.open_files,
+                "storage_mb": self.storage_mb,
             },
             "seccomp": {
                 "mode": "deny-list",
@@ -378,6 +380,7 @@ def load_policy(
             "timeout_seconds",
             "file_size_mb",
             "open_files",
+            "storage_mb",
         },
     )
     policy.cpu_seconds = _as_int(
@@ -406,6 +409,12 @@ def load_policy(
     )
     policy.open_files = _as_int(
         resources.get("open_files"), "resources.open_files", minimum=16, maximum=1_048_576, default=256
+    )
+    storage = resources.get("storage_mb")
+    policy.storage_mb = (
+        _as_int(storage, "resources.storage_mb", minimum=1, maximum=1_048_576, default=256)
+        if storage is not None
+        else None
     )
 
     sec_section = data.get("seccomp", {})
@@ -912,6 +921,7 @@ def build_plan(
         "timeout_seconds": policy.timeout_seconds,
         "file_size_mb": policy.file_size_mb,
         "open_files": policy.open_files,
+        "storage_mb": policy.storage_mb,
     }
 
     plan: dict[str, Any] = {

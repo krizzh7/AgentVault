@@ -79,7 +79,8 @@ Read these before relying on the sandbox:
 - Avoid placing credentials in agent prompts or memory. AgentVault is a safety
   net, not a guarantee.
 - Private keys live outside the repository by default. Storing them inside a
-  project requires `INVARIANT_ALLOW_INSECURE_KEYS=1` and is not recommended.
+  project requires `AGENTVAULT_ALLOW_INSECURE_KEYS=1` (legacy
+  `INVARIANT_ALLOW_INSECURE_KEYS` is also accepted) and is not recommended.
 
 ## Recommended deployment
 

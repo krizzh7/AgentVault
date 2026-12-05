@@ -21,6 +21,7 @@ from typing import Any
 from . import __protocol_version__
 from .errors import ConfigError
 from .util.canonical import is_digest
+from .util.env import env_flag, env_value
 from .util.fs import is_within
 from .util.ids import new_id, validate_id
 from .util.time import now_iso
@@ -35,6 +36,7 @@ KNOWN_SECTIONS = {
     "secrets",
     "audit",
     "sandbox",
+    "capabilities",
 }
 DEFAULT_PROTECTED = [
     "state.lock.json",
@@ -55,11 +57,15 @@ def _as_bool(section: str, key: str, value: Any) -> bool:
     return value
 
 
-def _as_int(section: str, key: str, value: Any, *, minimum: int = 0) -> int:
+def _as_int(
+    section: str, key: str, value: Any, *, minimum: int = 0, maximum: int | None = None
+) -> int:
     if isinstance(value, bool) or not isinstance(value, int):
         raise ConfigError(f"[{section}] {key} must be an integer")
     if value < minimum:
         raise ConfigError(f"[{section}] {key} must be >= {minimum}")
+    if maximum is not None and value > maximum:
+        raise ConfigError(f"[{section}] {key} must be <= {maximum}")
     return value
 
 
@@ -178,6 +184,23 @@ class AuditConfig:
 
 
 @dataclass
+class CapabilitiesConfig:
+    """Capability-lease defaults.
+
+    ``require_leases`` is the fail-closed switch for sandbox execution: when
+    true, the launcher refuses to start a command unless it is handed a live
+    lease covering ``sandbox.run``.
+    """
+
+    enabled: bool = True
+    require_leases: bool = False
+    default_ttl_minutes: float = 60.0
+    max_delegation_depth: int = 3
+    default_tool_budget: int = 1000
+    max_tool_budget: int = 1_000_000
+
+
+@dataclass
 class SandboxConfig:
     """OS-level execution isolation defaults.
 
@@ -215,6 +238,7 @@ class Config:
     secrets: SecretsConfig = field(default_factory=SecretsConfig)
     audit: AuditConfig = field(default_factory=AuditConfig)
     sandbox: SandboxConfig = field(default_factory=SandboxConfig)
+    capabilities: CapabilitiesConfig = field(default_factory=CapabilitiesConfig)
 
     # -- paths -------------------------------------------------------------
     @property
@@ -400,9 +424,9 @@ class Config:
             ),
             allow_hosts=allow_hosts,
         )
-        if env.get("INVARIANT_ALLOW_NETWORK") == "1":
+        if env_flag("ALLOW_NETWORK", environ=env):
             network.enabled = True
-        if env.get("INVARIANT_DISABLE_NETWORK") == "1":
+        if env_flag("DISABLE_NETWORK", environ=env):
             network.enabled = False
 
         appr_data = data.get("approvals", {})
@@ -651,6 +675,53 @@ class Config:
             ),
         )
 
+        cap_data = data.get("capabilities", {})
+        _check_keys(
+            "capabilities",
+            cap_data,
+            {
+                "enabled",
+                "require_leases",
+                "default_ttl_minutes",
+                "max_delegation_depth",
+                "default_tool_budget",
+                "max_tool_budget",
+            },
+        )
+        capabilities = CapabilitiesConfig(
+            enabled=_as_bool("capabilities", "enabled", cap_data.get("enabled", True)),
+            require_leases=_as_bool(
+                "capabilities",
+                "require_leases",
+                cap_data.get("require_leases", False),
+            ),
+            default_ttl_minutes=_as_float(
+                "capabilities",
+                "default_ttl_minutes",
+                cap_data.get("default_ttl_minutes", 60.0),
+                minimum=1.0,
+            ),
+            max_delegation_depth=_as_int(
+                "capabilities",
+                "max_delegation_depth",
+                cap_data.get("max_delegation_depth", 3),
+                minimum=0,
+                maximum=64,
+            ),
+            default_tool_budget=_as_int(
+                "capabilities",
+                "default_tool_budget",
+                cap_data.get("default_tool_budget", 1000),
+                minimum=0,
+            ),
+            max_tool_budget=_as_int(
+                "capabilities",
+                "max_tool_budget",
+                cap_data.get("max_tool_budget", 1_000_000),
+                minimum=1,
+            ),
+        )
+
         config = cls(
             root=root_path,
             project_id=project_id,
@@ -664,26 +735,30 @@ class Config:
             secrets=secrets,
             audit=audit,
             sandbox=sandbox,
+            capabilities=capabilities,
         )
         return config
 
     # -- key location ------------------------------------------------------
     def resolve_key_dir(self, *, environ: dict[str, str] | None = None) -> Path:
         env = dict(os.environ if environ is None else environ)
-        if env.get("INVARIANT_KEY_DIR"):
-            candidate = Path(env["INVARIANT_KEY_DIR"]).expanduser()
+        key_dir = env_value("KEY_DIR", environ=env)
+        if key_dir:
+            candidate = Path(key_dir).expanduser()
         elif self.audit.key_dir:
             candidate = Path(self.audit.key_dir).expanduser()
         else:
             data_home = Path(env.get("XDG_DATA_HOME", Path.home() / ".local" / "share"))
             candidate = data_home / "agentvault" / "keys"
         resolved = candidate.resolve()
-        if is_within(resolved, self.root) and env.get("INVARIANT_ALLOW_INSECURE_KEYS") != "1":
+        if is_within(resolved, self.root) and not env_flag(
+            "ALLOW_INSECURE_KEYS", environ=env
+        ):
             raise ConfigError(
                 "refusing to store private keys inside the project repository",
                 hint=(
-                    "Choose a key directory outside the project (INVARIANT_KEY_DIR), "
-                    "or set INVARIANT_ALLOW_INSECURE_KEYS=1 if you understand the risk."
+                    "Choose a key directory outside the project (AGENTVAULT_KEY_DIR), "
+                    "or set AGENTVAULT_ALLOW_INSECURE_KEYS=1 if you understand the risk."
                 ),
             )
         return resolved
@@ -781,6 +856,14 @@ class Config:
             + str(self.sandbox.allow_unrestricted_network).lower(),
             f"max_output_bytes = {self.sandbox.max_output_bytes}",
             f"keep_runs = {self.sandbox.keep_runs}",
+            "",
+            "[capabilities]",
+            f"enabled = {str(self.capabilities.enabled).lower()}",
+            f"require_leases = {str(self.capabilities.require_leases).lower()}",
+            f"default_ttl_minutes = {self.capabilities.default_ttl_minutes}",
+            f"max_delegation_depth = {self.capabilities.max_delegation_depth}",
+            f"default_tool_budget = {self.capabilities.default_tool_budget}",
+            f"max_tool_budget = {self.capabilities.max_tool_budget}",
         ]
         if self.audit.key_dir:
             lines.append(f"key_dir = {q(self.audit.key_dir)}")
@@ -890,6 +973,14 @@ class Config:
                 "allow_unrestricted_network": self.sandbox.allow_unrestricted_network,
                 "max_output_bytes": self.sandbox.max_output_bytes,
                 "keep_runs": self.sandbox.keep_runs,
+            },
+            "capabilities": {
+                "enabled": self.capabilities.enabled,
+                "require_leases": self.capabilities.require_leases,
+                "default_ttl_minutes": self.capabilities.default_ttl_minutes,
+                "max_delegation_depth": self.capabilities.max_delegation_depth,
+                "default_tool_budget": self.capabilities.default_tool_budget,
+                "max_tool_budget": self.capabilities.max_tool_budget,
             },
         }
 

@@ -18,7 +18,7 @@ from typing import Any, Iterator
 
 from ..errors import IntegrityError
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 _MIGRATION_1 = """
 CREATE TABLE schema_migrations (
@@ -285,6 +285,95 @@ CREATE INDEX idx_sandbox_status ON sandbox_runs(status);
 """
 
 
+_MIGRATION_3 = """
+CREATE TABLE agent_identities (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL UNIQUE,
+    actor TEXT NOT NULL UNIQUE,
+    owner TEXT NOT NULL,
+    os_user TEXT,
+    os_uid INTEGER,
+    status TEXT NOT NULL DEFAULT 'active',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    meta TEXT NOT NULL DEFAULT '{}'
+);
+CREATE INDEX idx_agent_identities_status ON agent_identities(status);
+
+CREATE TABLE capability_leases (
+    id TEXT PRIMARY KEY,
+    agent_id TEXT NOT NULL REFERENCES agent_identities(id) ON DELETE RESTRICT,
+    agent_actor TEXT NOT NULL,
+    issued_by TEXT NOT NULL,
+    parent_id TEXT REFERENCES capability_leases(id) ON DELETE RESTRICT,
+    operations TEXT NOT NULL,
+    filesystem TEXT NOT NULL,
+    network TEXT NOT NULL,
+    resources TEXT NOT NULL,
+    tool_budget INTEGER,
+    delegation_depth INTEGER NOT NULL DEFAULT 0,
+    status TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    expires_at TEXT NOT NULL,
+    binding TEXT NOT NULL,
+    meta TEXT NOT NULL DEFAULT '{}'
+);
+CREATE INDEX idx_capability_leases_agent ON capability_leases(agent_id);
+CREATE INDEX idx_capability_leases_status ON capability_leases(status);
+CREATE INDEX idx_capability_leases_parent ON capability_leases(parent_id);
+
+CREATE TABLE lease_counters (
+    lease_id TEXT PRIMARY KEY REFERENCES capability_leases(id) ON DELETE RESTRICT,
+    tool_calls_used INTEGER NOT NULL DEFAULT 0,
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE lease_delegations (
+    child_id TEXT PRIMARY KEY REFERENCES capability_leases(id) ON DELETE RESTRICT,
+    parent_id TEXT NOT NULL REFERENCES capability_leases(id) ON DELETE RESTRICT,
+    created_at TEXT NOT NULL
+);
+CREATE INDEX idx_lease_delegations_parent ON lease_delegations(parent_id);
+
+CREATE TABLE lease_revocations (
+    id TEXT PRIMARY KEY,
+    lease_id TEXT NOT NULL REFERENCES capability_leases(id) ON DELETE RESTRICT,
+    revoked_by TEXT NOT NULL,
+    reason TEXT NOT NULL,
+    cascade INTEGER NOT NULL DEFAULT 1,
+    revoked_at TEXT NOT NULL
+);
+CREATE INDEX idx_lease_revocations_lease ON lease_revocations(lease_id);
+
+CREATE TABLE agent_runs (
+    id TEXT PRIMARY KEY,
+    lease_id TEXT NOT NULL REFERENCES capability_leases(id) ON DELETE RESTRICT,
+    agent_id TEXT NOT NULL REFERENCES agent_identities(id) ON DELETE RESTRICT,
+    actor TEXT NOT NULL,
+    pid INTEGER,
+    pgid INTEGER,
+    cgroup_path TEXT,
+    status TEXT NOT NULL,
+    started_at TEXT NOT NULL,
+    finished_at TEXT,
+    report TEXT NOT NULL DEFAULT '{}'
+);
+CREATE INDEX idx_agent_runs_lease ON agent_runs(lease_id);
+CREATE INDEX idx_agent_runs_status ON agent_runs(status);
+
+CREATE TABLE lockdown_state (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    active INTEGER NOT NULL DEFAULT 0,
+    reason TEXT,
+    activated_by TEXT,
+    activated_at TEXT,
+    released_by TEXT,
+    released_at TEXT
+);
+INSERT INTO lockdown_state(id, active) VALUES (1, 0);
+"""
+
+
 class Database:
     def __init__(self, path: str | Path) -> None:
         self.path = Path(path)
@@ -374,7 +463,7 @@ class Database:
             raise IntegrityError(
                 f"database schema version {current} is newer than this AgentVault build ({SCHEMA_VERSION})"
             )
-        migrations = {2: _MIGRATION_2}
+        migrations = {2: _MIGRATION_2, 3: _MIGRATION_3}
         for version in range(current + 1, SCHEMA_VERSION + 1):
             script = migrations.get(version)
             if script is None:

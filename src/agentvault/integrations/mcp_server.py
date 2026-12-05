@@ -22,6 +22,7 @@ from typing import Any, Iterable
 from ..config import Config
 from ..errors import AgentVaultError, UsageError, ValidationError
 from ..state.project import open_project, project_status
+from ..util.env import env_value
 from ..util.ids import actor_kind, validate_actor
 
 try:  # pragma: no cover - exercised only when the extra is installed
@@ -86,7 +87,7 @@ def build_server(root: str, *, actor: str = "agent:mcp", readonly: bool = False)
     if MCPServer is None:  # pragma: no cover
         raise UsageError(
             "MCP support is not installed",
-            hint="Install the optional extra: pip install 'agentvault-agentvault[mcp]'",
+            hint="Install the optional extra: pip install 'agentvault[mcp]'",
             details={"error": str(_IMPORT_ERROR)},
         )
     runtime = Runtime(root, actor=actor, readonly=readonly)
@@ -168,6 +169,7 @@ def build_server(root: str, *, actor: str = "agent:mcp", readonly: bool = False)
     @tool("agentvault_memory_validate", "Run deterministic validation for a transaction or memory.")
     def agentvault_memory_validate(identifier: str) -> dict[str, Any]:
         try:
+            runtime.guard_write()
             return {"ok": True, **runtime.memory.validate(identifier, actor=runtime.actor)}
         except Exception as exc:
             return _error(exc)
@@ -320,6 +322,7 @@ def build_server(root: str, *, actor: str = "agent:mcp", readonly: bool = False)
     @tool("agentvault_replay_run", "Replay a workflow from recorded events only.")
     def agentvault_replay_run(workflow_id: str) -> dict[str, Any]:
         try:
+            runtime.guard_write()
             return {"ok": True, **runtime.replay.replay(workflow_id, mode="recorded")}
         except Exception as exc:
             return _error(exc)
@@ -338,7 +341,7 @@ def build_server(root: str, *, actor: str = "agent:mcp", readonly: bool = False)
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="agentvault mcp", description="AgentVault MCP server")
     parser.add_argument("--root", default=os.getcwd())
-    parser.add_argument("--actor", default=os.environ.get("INVARIANT_MCP_ACTOR", "agent:mcp"))
+    parser.add_argument("--actor", default=env_value("MCP_ACTOR") or "agent:mcp")
     parser.add_argument("--readonly", action="store_true")
     parser.add_argument("--transport", choices=["stdio", "sse", "streamable-http"], default="stdio")
     parser.add_argument("--host", default="127.0.0.1")
