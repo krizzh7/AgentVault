@@ -110,6 +110,13 @@ def project_status(
         last_audit = conn.execute(
             "SELECT seq, hash, ts FROM audit_events ORDER BY seq DESC LIMIT 1"
         ).fetchone()
+        lease_rows = conn.execute(
+            "SELECT status, COUNT(*) AS n FROM capability_leases GROUP BY status"
+        ).fetchall()
+        leases = {str(row["status"]): int(row["n"]) for row in lease_rows}
+        lockdown = conn.execute(
+            "SELECT active, reason FROM lockdown_state WHERE id = 1"
+        ).fetchone()
     return {
         "project": {
             "id": config.project_id,
@@ -127,6 +134,11 @@ def project_status(
         "transactions": {"active": int(pending_tx)},
         "approvals": {"pending": int(pending_approvals)},
         "workflows": {"paused": int(paused)},
+        "capabilities": {
+            "leases": leases,
+            "lockdown_active": bool(int(lockdown["active"])) if lockdown else False,
+            "lockdown_reason": (lockdown["reason"] if lockdown else None),
+        },
         "audit": {
             "events": int(last_audit["seq"]) if last_audit else 0,
             "head": last_audit["hash"] if last_audit else None,

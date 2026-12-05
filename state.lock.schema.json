@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://agentvault.dev/schemas/state.lock.schema.json",
-  "title": "Invariant state.lock.json",
+  "title": "AgentVault state.lock.json",
   "description": "Deterministic, hash-chained assertion of project state for multi-agent workflows. The integrity digest is computed over the canonical form of this document with the 'integrity' property removed.",
   "type": "object",
   "additionalProperties": false,

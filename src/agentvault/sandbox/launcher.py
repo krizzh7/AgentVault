@@ -131,6 +131,58 @@ class SandboxLauncher:
         report = caps.capability_report(self.config, policy=policy, identity=identity_name)
         return report, report["readiness"]
 
+    def _apply_lease(
+        self,
+        policy: SandboxPolicy,
+        lease_id: str | None,
+        *,
+        actor: str | None = None,
+    ) -> dict[str, Any] | None:
+        """Verify a capability lease and tighten policy limits to it.
+
+        The sandbox policy remains an upper bound: a lease can only reduce the
+        effective CPU, memory, storage, process and timeout limits.
+        """
+
+        from ..capabilities.manager import CapabilityManager
+
+        if lease_id is None:
+            if self.config.capabilities.require_leases:
+                raise AuthorizationRequired(
+                    "sandbox execution requires a capability lease",
+                    hint=(
+                        "Issue a lease covering 'sandbox.run' with "
+                        "'agentvault capability issue --agent NAME --operations sandbox.run'."
+                    ),
+                )
+            return None
+        manager = CapabilityManager(self.config, self.db, self.audit)
+        lease = manager.verify(
+            lease_id,
+            operation="sandbox.run",
+            actor=actor if actor and actor.startswith("agent:") else None,
+        )
+        resources = lease["resources"]
+        for key in (
+            "cpu_seconds",
+            "cpu_percent",
+            "memory_mb",
+            "pids",
+            "timeout_seconds",
+            "file_size_mb",
+            "open_files",
+        ):
+            if key in resources:
+                setattr(policy, key, min(getattr(policy, key), int(resources[key])))
+        storage = resources.get("storage_mb")
+        if storage is not None:
+            storage = int(storage)
+            if policy.storage_mb is not None:
+                storage = min(policy.storage_mb, storage)
+            policy.storage_mb = storage
+            policy.file_size_mb = min(policy.file_size_mb, storage)
+        return lease
+
     def doctor(self, *, profile: str | None = None, policy_file: str | None = None) -> dict[str, Any]:
         policy = self.policy(profile=profile, policy_file=policy_file)
         report = caps.capability_report(self.config, policy=policy, identity=policy.identity)
@@ -152,8 +204,10 @@ class SandboxLauncher:
         profile: str | None = None,
         policy_file: str | None = None,
         allow_unrestricted_network: bool = False,
+        lease_id: str | None = None,
     ) -> dict[str, Any]:
         policy = self.policy(profile=profile, policy_file=policy_file)
+        self._apply_lease(policy, lease_id)
         self._check_unrestricted(policy, allow_unrestricted_network)
         identity = resolve_identity(policy.identity)
         if policy.require_dedicated_identity and not identity["dedicated"]:
@@ -186,6 +240,7 @@ class SandboxLauncher:
         profile: str | None = None,
         policy_file: str | None = None,
         allow_unrestricted_network: bool = False,
+        lease_id: str | None = None,
     ) -> dict[str, Any]:
         validate_actor(actor)
         if actor_kind(actor) == "agent":
@@ -197,6 +252,7 @@ class SandboxLauncher:
                 ),
             )
         policy = self.policy(profile=profile, policy_file=policy_file)
+        lease = self._apply_lease(policy, lease_id, actor=actor)
         self._check_unrestricted(policy, allow_unrestricted_network)
         identity = resolve_identity(policy.identity)
         if policy.require_dedicated_identity and not identity["dedicated"]:
@@ -242,6 +298,8 @@ class SandboxLauncher:
         exit_code: int | None = None
         spawn_error: str | None = None
         process: subprocess.Popen | None = None
+        lease_manager = None
+        run_registered = False
 
         try:
             try:
@@ -279,6 +337,25 @@ class SandboxLauncher:
                 preexec_fn=preexec,
                 close_fds=True,
             )
+            if lease_id:
+                from ..capabilities.manager import CapabilityManager
+
+                lease_manager = CapabilityManager(self.config, self.db, self.audit)
+                cgroup_path = str(cgroup.path) if cgroup.path else None
+                lease_manager.record_run(
+                    run_id=plan["run_id"],
+                    lease_id=lease_id,
+                    actor=actor,
+                    pid=process.pid,
+                    pgid=process.pid,
+                    cgroup_path=cgroup_path,
+                    report={
+                        "profile": policy.profile,
+                        "policy_digest": plan["policy_digest"],
+                        "plan_digest": plan["plan_digest"],
+                    },
+                )
+                run_registered = True
             readers = [
                 threading.Thread(
                     target=self._reader,
@@ -353,6 +430,7 @@ class SandboxLauncher:
                 "exit_code": exit_code,
             },
             "actor": actor,
+            "lease_id": lease_id,
             "identity": identity,
             "started_at": started,
             "finished_at": finished,
@@ -393,6 +471,7 @@ class SandboxLauncher:
             outcome=outcome,
             payload={
                 "run_id": plan["run_id"],
+                "lease_id": lease_id,
                 "profile": policy.profile,
                 "network_mode": policy.network,
                 "policy_digest": plan["policy_digest"],
@@ -417,6 +496,18 @@ class SandboxLauncher:
             },
         )
         self._record_run(report)
+        if lease_manager is not None and run_registered:
+            lease_manager.finish_run(
+                plan["run_id"],
+                status=run_status,
+                report={
+                    "exit_code": exit_code,
+                    "timed_out": timed_out,
+                    "enforcement_verified": enforcement["verified"],
+                    "cgroup_active": cgroup_active,
+                    "duration_ms": duration_ms,
+                },
+            )
         self._prune(Path(plan["critical_paths"]["runtime"]).parent)
         return report
 

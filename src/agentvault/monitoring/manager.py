@@ -410,9 +410,16 @@ class Monitor:
         response: Any,
         status: str = "success",
         live: bool = False,
+        lease_id: str | None = None,
     ) -> dict[str, Any]:
         validate_actor(actor)
         self.get(workflow_id)
+        if lease_id is not None:
+            from ..capabilities.manager import CapabilityManager
+
+            CapabilityManager(self.config, self.db, self.audit).consume(
+                lease_id, operation="tool.call", actor=actor
+            )
         request_text = json.dumps(request, sort_keys=True, default=str)
         response_text = json.dumps(response, sort_keys=True, default=str)
         if len(request_text) > 64 * 1024 or len(response_text) > 64 * 1024:
