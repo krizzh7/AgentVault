@@ -53,6 +53,12 @@ State transitions require human approval. The lock prevents concurrent modificat
 ### Boundary D: Sandbox
 Agent processes run isolated from network, host filesystem, and devices. Fail-closed: if sandbox tooling is unavailable, execution is refused.
 
+### Boundary E: Capability leases
+Agents receive controller-issued leases that name allowed operations, resource
+limits, budgets and expiry. Verification is application-enforced and fail-closed;
+OS controls (cgroups, Landlock, seccomp, namespaces, rlimits) enforce the
+sandbox runtime. Revocation terminates registered runs.
+
 ## 4. Threats and Mitigations
 
 | # | Threat | Actor | Impact | Mitigation |

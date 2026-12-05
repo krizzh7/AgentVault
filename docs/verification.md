@@ -1,6 +1,7 @@
 # Verification report
 
-Measured on the development host. Re-run `scripts/verify.sh` to reproduce.
+Measured on the development host on 2026-12-05. Reproduce with the commands
+below (there is no `verify.sh` script in this repository).
 
 ## Environment
 
@@ -33,17 +34,18 @@ the packaged JSON schema. A strict sandbox run from that installation printed
 ## Test suite
 
 ```text
-78 passed in 13.25s
+100 passed in 19.63s
 ```
 
 Breakdown:
 
 | Suite | Tests | Result |
 | --- | --- | --- |
-| State, memory, workflow (core) | 39 | pass |
-| Security / real Linux enforcement | 12 | pass |
-| End-to-end CLI, demo, MCP | 14 | pass |
-| Sandbox fail-closed integration | 13 | pass |
+| Core/state/memory/workflow/approvals | 39 | pass |
+| Sandbox security/fail-closed integration | 25 | pass |
+| Capability leases (unit) | 15 | pass |
+| Capability/sandbox enforcement (integration) | 4 | pass |
+| End-to-end CLI/demo/MCP/capability CLI | 17 | pass |
 
 No security test was skipped on this host. The sandbox tests launch real
 processes; they are not mocked.

@@ -44,7 +44,8 @@ file hashes. Keep both, and preferably sign or export off-host.
 ## Keys
 
 Keys live outside the project by default (XDG data directory). Putting them in
-the repository requires `INVARIANT_ALLOW_INSECURE_KEYS=1` and is not recommended.
+the repository requires `AGENTVAULT_ALLOW_INSECURE_KEYS=1` (legacy
+`INVARIANT_ALLOW_INSECURE_KEYS` is also accepted) and is not recommended.
 `agentvault audit sign` signs unsigned events when the `crypto` extra is present.
 
 ## Routine checks

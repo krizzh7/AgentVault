@@ -34,6 +34,7 @@ transitions require a human decision.
 | `agentvault.replay` | Recorded-only replay and comparison |
 | `agentvault.graph` | Dependency/impact graph over memories, files, decisions and agents |
 | `agentvault.sandbox` | Policy, plan, bubblewrap, Landlock, seccomp, cgroups, network, jail |
+| `agentvault.capabilities` | Agent identities, capability leases, delegation, budgets, revocation, lockdown |
 | `agentvault.integrations` | MCP server exposing agent-safe tools |
 | `agentvault.demo` | Offline three-agent comparison |
 

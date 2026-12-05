@@ -5,12 +5,12 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "agentvault"
 version = "0.1.0"
-description = "Invariant: deterministic state assertions and memory integrity for multi-agent systems."
+description = "AgentVault: capability, state and memory security for multi-agent systems."
 readme = "README.md"
 requires-python = ">=3.11"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
-authors = [{ name = "Invariant contributors" }]
+authors = [{ name = "AgentVault contributors" }]
 keywords = ["ai-agents", "security", "memory", "provenance", "audit", "mcp"]
 classifiers = [
   "Development Status :: 4 - Beta",
@@ -38,8 +38,8 @@ dev = ["pytest>=8.0", "pytest-timeout>=2.3"]
 agentvault = "agentvault.cli:main"
 
 [project.urls]
-Documentation = "https://github.com/agentvault-project/agentvault#readme"
-Source = "https://github.com/agentvault-project/agentvault"
+Documentation = "https://github.com/krizzh7/AgentVault#readme"
+Source = "https://github.com/krizzh7/AgentVault"
 
 [tool.setuptools]
 package-dir = { "" = "src" }

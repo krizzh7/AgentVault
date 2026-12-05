@@ -22,19 +22,18 @@ This document outlines the planned evolution of AgentVault across releases. Item
 
 ## Phase 2 — Hardening & Integration (in progress)
 
-**Goal:** Production-readiness hardening and optional MCP integration.
+**Goal:** Production-readiness hardening and optional integration.
 
-- [ ] Three-agent demo with side-by-side protected/unprotected comparison and metrics report
-- [ ] MCP integration (optional dependency: `agentvault[mcp]`)
-- [ ] Secret/PII quarantine integration with outbound inspection hook (end-to-end)
-- [ ] Install/test/demo/dev scripts in `scripts/`
-- [ ] `docs/threat-model.md` ✅ (added)
-- [ ] `docs/roadmap.md` ✅ (this document)
-- [ ] `CONTRIBUTING.md` ✅ (exists)
-- [ ] `SECURITY.md` ✅ (exists)
-- [ ] `LICENSE` ✅ (Apache-2.0)
-- [ ] Full test suite including security regression tests
-- [ ] Linux verification from clean venv
+- [x] Three-agent offline demo with protected/unprotected comparison
+- [x] MCP integration (optional dependency: `agentvault[mcp]`)
+- [x] Secret/PII quarantine integration with outbound inspection hook
+- [x] Install/test/demo scripts in `scripts/`
+- [x] Threat model / security / contributing / license docs
+- [x] Capability leases, delegation, budgets, revocation and emergency lockdown (initial)
+- [ ] Multi-party approval and policy-as-code
+- [ ] Per-directory storage quotas (filesystem/project quota backend)
+- [ ] Signed agent identity / remote attestation
+- [ ] Security reports and forensic bundles
 
 ## Phase 3 — Observability & Extensibility (planned)
 

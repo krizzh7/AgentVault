@@ -125,8 +125,8 @@ Requirements: Python 3.11+ on Linux or another POSIX system. Linux is required
 for the full sandbox backend.
 
 ```bash
-git clone https://github.com/agentvault-project/agentvault.git
-cd agentvault
+git clone https://github.com/krizzh7/AgentVault.git
+cd AgentVault
 python3 -m venv .venv
 . .venv/bin/activate
 pip install -e '.[dev,crypto,mcp]'
@@ -305,6 +305,7 @@ agentvault sandbox doctor|plan|run|runs|identity show|identity ensure
 - [Architecture](docs/architecture.md)
 - [CLI reference](docs/cli.md)
 - [Memory firewall](docs/memory.md)
+- [Capability leases](docs/capabilities.md)
 - [Sandbox and threat model](docs/sandbox.md)
 - [MCP integration](docs/mcp.md)
 - [Operations](docs/operations.md)
@@ -321,10 +322,11 @@ agentvault sandbox doctor|plan|run|runs|identity show|identity ensure
 - Offline evidence is recorded as `unverified_offline`. Only hash-backed or
   explicitly reviewed evidence can reach `VERIFIED`; a human decision produces
   `HUMAN_APPROVED`, not cryptographic truth.
+- Capability leases are project-local application records; they do not replace
+  OS isolation. Storage quotas are partial (`RLIMIT_FSIZE`/tmpfs), not a full
+  per-directory filesystem quota.
 - The sandbox's seccomp policy is a deny-list, not an exhaustive allow-list.
 - The egress allow-list is IPv4-only. IPv6 is not available in that mode.
-- There is no per-directory disk quota; `RLIMIT_FSIZE` and private tmpfs
-  directories are used instead.
 - systemd is detected but not used as a sandbox backend.
 - GPU access and host D-Bus are not provided.
 - A host root compromise is outside the threat model.
